@@ -1,0 +1,7 @@
+listener/node_modules/
+listener/.env
+listener/auth_info/
+listener/assignments.json
+ios-app/.build/
+ios-app/xtool/
+ios-app/.swiftpm/
