@@ -6,6 +6,7 @@ struct ContentView: View {
     @State private var assignments: [Assignment] = []
     @State private var savedItems: [String: SavedItems] = [:]
     @State private var working = false
+    @State private var removal: Assignment?
     @State private var statusMessage: String?
     @State private var errorMessage: String?
     private let eventSync = EventSyncService()
@@ -45,7 +46,7 @@ struct ContentView: View {
                     HStack {
                         Text("Assignments")
                         Spacer()
-                        if assignments.contains(where: { !$0.synced }) {
+                        if assignments.contains(where: needsAdd) {
                             Button("Add All") { Task { await addAll() } }
                                 .disabled(working)
                         }
@@ -53,6 +54,23 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("Assignment Sync")
+            .confirmationDialog("Remove saved items?", isPresented: Binding(
+                get: { removal != nil }, set: { if !$0 { removal = nil } }
+            ), presenting: removal) { item in
+                if savedItems[item.id]?.reminderID != nil {
+                    Button("Remove Reminder Only", role: .destructive) {
+                        Task { await remove(item, includingEvent: false) }
+                    }
+                }
+                if savedItems[item.id]?.eventID != nil {
+                    Button(savedItems[item.id]?.reminderID == nil ? "Remove Calendar Event" : "Remove Event and Reminder", role: .destructive) {
+                        Task { await remove(item, includingEvent: true) }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { item in
+                Text("\(item.title) will stay in Assignment Sync and be skipped by Add All until you include it again.")
+            }
             .onAppear { loadSavedItems() }
         }
     }
@@ -85,13 +103,22 @@ struct ContentView: View {
             if !assignment.notes.isEmpty {
                 Text(assignment.notes).font(.subheadline).foregroundStyle(.secondary)
             }
-            if assignment.synced {
-                Label("Synced", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-            } else {
-                Button(savedItems[assignment.id]?.complete == true ? "Update Calendar & Reminders" : "Add to Calendar & Reminders") {
-                    Task { await add(assignment) }
+            if savedItems[assignment.id]?.excluded == true {
+                Text(savedItems[assignment.id]?.eventID == nil ? "Removed · Skipped by Add All" : "Calendar only · Skipped by Add All")
+                    .font(.caption)
+                Button("Include in Next Add All") {
+                    savedItems[assignment.id]?.excluded = false
+                    persistSavedItems()
                 }
-                .disabled(working || assignment.dueDate == nil)
+                .buttonStyle(.borderless).disabled(working)
+            } else if !needsAdd(assignment) && assignment.synced {
+                Label("Synced", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            } else if assignment.dueDate != nil {
+                Text("Pending · Tap Add All to save to Calendar and Reminders").font(.caption)
+            }
+            if let saved = savedItems[assignment.id], saved.eventID != nil || saved.reminderID != nil {
+                Button("Remove…", role: .destructive) { removal = assignment }
+                    .buttonStyle(.borderless).disabled(working)
             }
         }
         .padding(.vertical, 4)
@@ -110,28 +137,46 @@ struct ContentView: View {
         }
     }
 
-    private func add(_ assignment: Assignment) async {
+    private func needsAdd(_ assignment: Assignment) -> Bool {
+        let saved = savedItems[assignment.id]
+        return assignment.dueDate != nil && saved?.excluded != true &&
+            (!assignment.synced || saved?.complete == false)
+    }
+
+    private func remove(_ assignment: Assignment, includingEvent: Bool) async {
+        guard !working, var saved = savedItems[assignment.id] else { return }
         working = true
         errorMessage = nil
         statusMessage = nil
         defer { working = false }
         do {
-            try await addAndAcknowledge(assignment)
-            assignments = try await AssignmentService(address: listenerURL).fetch()
-            statusMessage = "Saved to Calendar and Reminders."
+            try await eventSync.remove(saved, includingEvent: includingEvent)
+            saved.reminderID = nil
+            saved.reminderRevision = nil
+            if includingEvent {
+                saved.eventID = nil
+                saved.eventRevision = nil
+            }
+            saved.excluded = true
+            savedItems[assignment.id] = saved
+            persistSavedItems()
+            statusMessage = "Removed. Add All will skip this assignment."
         } catch {
             errorMessage = readable(error)
         }
     }
 
     private func addAll() async {
+        guard !working else { return }
         working = true
         errorMessage = nil
         statusMessage = nil
         defer { working = false }
         var count = 0
         var failures: [String] = []
-        for assignment in assignments where !assignment.synced {
+        do { try await eventSync.prepareToAdd() }
+        catch { errorMessage = readable(error); return }
+        for assignment in assignments where needsAdd(assignment) {
             do {
                 try await addAndAcknowledge(assignment)
                 count += 1

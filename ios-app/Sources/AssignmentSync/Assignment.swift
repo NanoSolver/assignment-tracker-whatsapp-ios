@@ -34,6 +34,7 @@ struct Assignment: Codable, Identifiable {
 }
 
 struct SavedItems: Codable {
+    var excluded: Bool?
     var eventRevision: String?
     var reminderRevision: String?
     var eventID: String? = nil

@@ -5,10 +5,36 @@ import Foundation
 final class EventSyncService {
     private let store = EKEventStore()
 
+    func prepareToAdd() async throws {
+        guard try await store.requestFullAccessToEvents() else { throw PermissionError.calendar }
+        guard try await store.requestFullAccessToReminders() else { throw PermissionError.reminders }
+        guard store.defaultCalendarForNewEvents != nil else { throw SyncError.missingCalendar }
+        guard store.defaultCalendarForNewReminders() != nil else { throw SyncError.missingReminderList }
+    }
+
+    func remove(_ saved: SavedItems, includingEvent: Bool) async throws {
+        if saved.reminderID != nil {
+            guard try await store.requestFullAccessToReminders() else { throw PermissionError.reminders }
+        }
+        if includingEvent && saved.eventID != nil {
+            guard try await store.requestFullAccessToEvents() else { throw PermissionError.calendar }
+        }
+        do {
+            if let id = saved.reminderID, let reminder = store.calendarItem(withIdentifier: id) as? EKReminder {
+                try store.remove(reminder, commit: false)
+            }
+            if includingEvent, let id = saved.eventID, let event = store.event(withIdentifier: id) {
+                try store.remove(event, span: .thisEvent, commit: false)
+            }
+            try store.commit()
+        } catch {
+            store.reset()
+            throw error
+        }
+    }
+
     func saveEvent(_ assignment: Assignment, existing: String?) async throws -> String {
         guard let dueDate = assignment.dueDate else { throw SyncError.invalidDate }
-        let allowed = try await store.requestFullAccessToEvents()
-        guard allowed else { throw PermissionError.calendar }
         guard let calendar = store.defaultCalendarForNewEvents else { throw SyncError.missingCalendar }
         let event = existing.flatMap { store.event(withIdentifier: $0) } ?? EKEvent(eventStore: store)
         if event.calendar == nil { event.calendar = calendar }
@@ -28,8 +54,6 @@ final class EventSyncService {
 
     func saveReminder(_ assignment: Assignment, existing: String?) async throws -> String {
         guard let dueDate = assignment.dueDate else { throw SyncError.invalidDate }
-        let allowed = try await store.requestFullAccessToReminders()
-        guard allowed else { throw PermissionError.reminders }
         guard let calendar = store.defaultCalendarForNewReminders() else { throw SyncError.missingReminderList }
         let reminder = existing.flatMap { store.calendarItem(withIdentifier: $0) as? EKReminder } ?? EKReminder(eventStore: store)
         if reminder.calendar == nil { reminder.calendar = calendar }
