@@ -40,6 +40,7 @@ struct Assignment: Codable, Identifiable {
 }
 
 struct SavedItems: Codable {
+    var leadMinutes: Int?
     var excluded: Bool?
     var eventRevision: String?
     var reminderRevision: String?

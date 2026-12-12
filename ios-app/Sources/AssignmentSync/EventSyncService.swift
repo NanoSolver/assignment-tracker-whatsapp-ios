@@ -33,13 +33,13 @@ final class EventSyncService {
         }
     }
 
-    func saveEvent(_ assignment: Assignment, existing: String?) async throws -> String {
+    func saveEvent(_ assignment: Assignment, existing: String?, leadMinutes: Int, previousLead: Int) async throws -> String {
         guard let dueDate = assignment.dueDate else { throw SyncError.invalidDate }
         guard let calendar = store.defaultCalendarForNewEvents else { throw SyncError.missingCalendar }
         let event = existing.flatMap { store.event(withIdentifier: $0) } ?? EKEvent(eventStore: store)
         if event.calendar == nil { event.calendar = calendar }
-        if let previousDue = event.endDate {
-            for alarm in event.alarms ?? [] where alarm.absoluteDate == previousDue.addingTimeInterval(-86400) {
+        if previousLead > 0, let previousDue = event.endDate {
+            for alarm in event.alarms ?? [] where alarm.absoluteDate == previousDue.addingTimeInterval(-Double(previousLead * 60)) {
                 event.removeAlarm(alarm)
             }
         }
@@ -47,7 +47,7 @@ final class EventSyncService {
         event.startDate = dueDate.addingTimeInterval(-3600)
         event.endDate = dueDate
         event.notes = assignment.calendarNotes
-        event.addAlarm(EKAlarm(absoluteDate: dueDate.addingTimeInterval(-24 * 3600)))
+        if leadMinutes > 0 { event.addAlarm(EKAlarm(absoluteDate: dueDate.addingTimeInterval(-Double(leadMinutes * 60)))) }
         try store.save(event, span: .thisEvent)
         return event.eventIdentifier
     }

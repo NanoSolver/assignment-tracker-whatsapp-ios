@@ -2,6 +2,12 @@
 
 ## Standalone iPhone app
 
+**Calendar** shows deadlines by day. **Mark submitted** records progress inside Assignment Sync and removes the item from pending scheduling and the next-deadline widget. It does not submit work to a teacher or edit Apple Reminders. Tap **Submitted** to undo. Choose the Calendar alert lead time in Settings before scheduling.
+
+Use **Add deadlines** to paste a message, pick a screenshot or open a PDF (up to 20 pages, 15 MB) or plain text file. Recognition runs on-device. Review the excerpt before AI analysis. For a future assignment, **Study plan** can request a suggested schedule using your personal key.
+
+On builds with the shared App Group, share plain text from the iOS share sheet to Assignment Sync and open the app to review it. If WhatsApp doesn't offer Share for a message, use Copy and paste it, or import a screenshot. These actions do not grant access to the rest of WhatsApp. The **Next deadline** widget shows the next unsubmitted deadline after opening or refreshing the app.
+
 **Inbox** shows entered, imported and (in the companion build) fetched deadlines. Tap a bookmark or choose **Save visible assignments** in the ellipsis menu. **Saved** keeps protected offline copies across launches, even if the PC is unavailable. A successful sync refreshes matching copies by assignment ID. A group or assignment disappearing from the PC does not erase your saved copy. Tap the filled bookmark to remove it from Saved. This leaves Calendar and Reminders alone.
 
 Use search and the deadline menu to narrow the current tab. **Add All** applies only to the pending items shown there. Its count reflects that selection. Open **Settings** for privacy, personal keys and the optional PC address.

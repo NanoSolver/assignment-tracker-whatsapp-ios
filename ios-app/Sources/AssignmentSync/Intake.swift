@@ -1,9 +1,11 @@
 import SwiftUI
+import PhotosUI
 import UniformTypeIdentifiers
 
 struct Intake: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
+    @State var text = ""
+    @State private var photo: PhotosPickerItem?
     @State private var reference = Date()
     @State private var picking = false
     @State private var consent = false
@@ -23,12 +25,13 @@ struct Intake: View {
                             Text("Start with a date or a message").font(.system(.title2,design:.rounded,weight:.bold))
                             Text("Check your list before adding it to Calendar and Reminders.").font(.subheadline)
                         }.padding(.vertical,8).foregroundStyle(.white)
-                    }.listRowBackground(Color(red:0.024,green:0.30,blue:0.286))
+                    }.listRowBackground(Color.navy)
                     Section {
                         Button("Enter a deadline manually", systemImage:"square.and.pencil") { drafts = [Draft()] }
                     } footer: { Text("Manual entry works offline without an API key.") }
                     Section("Import with AI") {
-                        Button("Choose a text file", systemImage:"doc") { picking = true }
+                        Button("Text, PDF or image", systemImage:"doc") { picking = true }
+                        PhotosPicker(selection:$photo,matching:.images) { Label("Choose a screenshot",systemImage:"photo") }
                         TextEditor(text:$text).frame(minHeight:130).autocorrectionDisabled()
                             .accessibilityLabel("Message excerpt")
                             .overlay(alignment:.topLeading) {
@@ -78,23 +81,41 @@ struct Intake: View {
             } message: {
                 Text("The entire editor text, reference time and time zone will go through OpenRouter to a Gemini provider. Your account may be charged. Only continue if you have permission to share this content. You can edit it first.")
             }
-            .fileImporter(isPresented:$picking,allowedContentTypes:[.plainText]) { result in
+            .onChange(of:photo) { _,value in
+                guard let value else { return }
+                Task {
+                    busy = true
+                    defer { busy = false; photo = nil }
+                    do {
+                        guard let bytes = try await value.loadTransferable(type:Data.self) else { throw DocumentText.Failure.unreadable }
+                        await read(bytes,type:"image")
+                    } catch { self.error = error.localizedDescription }
+                }
+            }
+            .fileImporter(isPresented:$picking,allowedContentTypes:[.plainText,.pdf,.image]) { result in
                 do {
                     let url = try result.get()
                     let access = url.startAccessingSecurityScopedResource()
                     defer { if access { url.stopAccessingSecurityScopedResource() } }
                     let handle = try FileHandle(forReadingFrom:url)
                     defer { try? handle.close() }
-                    let bytes = try handle.read(upToCount:2_000_001) ?? Data()
-                    guard bytes.count <= 2_000_000, let raw = String(data:bytes,encoding:.utf8) else {
-                        error = "Choose a UTF-8 text file under 2 MB or paste an excerpt."
-                        return
-                    }
-                    text = String(raw.suffix(20000))
-                    error = raw.count > 20000 ? "Showing only the last 20,000 characters. Paste earlier excerpts separately." : nil
+                    let bytes = try handle.read(upToCount:15_000_001) ?? Data()
+                    let type = try url.resourceValues(forKeys:[.contentTypeKey]).contentType
+                    let kind = type?.conforms(to:.pdf) == true ? "pdf" : type?.conforms(to:.image) == true ? "image" : "text"
+                    Task { await read(bytes,type:kind) }
                 } catch { self.error = error.localizedDescription }
             }
         }
+    }
+
+    private func read(_ data:Data,type:String) async {
+        busy = true
+        defer { busy = false }
+        do {
+            let raw = try await Task.detached { try DocumentText.extract(data,type:type) }.value
+            text = String(raw.suffix(20000))
+            error = raw.count > 20000 ? "Only the last 20,000 characters are shown. Check the excerpt." : nil
+        } catch { self.error = error.localizedDescription }
     }
 
     private func analyze() async {

@@ -8,10 +8,15 @@ targets:
     platform: iOS
     sources:
       - Sources/AssignmentSync
+      - Sources/SharedStorage
       - Store/PrivacyInfo.xcprivacy
       - Store/Assets.xcassets
+    dependencies:
+      - target: NextDeadline
+      - target: ShareDeadline
     settings:
       base:
+        CODE_SIGN_ENTITLEMENTS: Store/Shared.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: com.parik.assignment-sync
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
@@ -25,3 +30,35 @@ targets:
         INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: Create and remove reminders for deadlines you choose to save.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
+  NextDeadline:
+    type: app-extension
+    platform: iOS
+    sources: [Sources/NextDeadline, Sources/SharedStorage]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.parik.assignment-sync.NextDeadline
+        CODE_SIGN_ENTITLEMENTS: Store/Shared.entitlements
+        INFOPLIST_FILE: Store/NextDeadline.plist
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+        SWIFT_VERSION: "6.0"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        APPLICATION_EXTENSION_API_ONLY: YES
+  ShareDeadline:
+    type: app-extension
+    platform: iOS
+    sources: [Sources/ShareDeadline, Sources/SharedStorage]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.parik.assignment-sync.ShareDeadline
+        CODE_SIGN_ENTITLEMENTS: Store/Shared.entitlements
+        INFOPLIST_FILE: Store/ShareDeadline.plist
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+        SWIFT_VERSION: "6.0"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        APPLICATION_EXTENSION_API_ONLY: YES

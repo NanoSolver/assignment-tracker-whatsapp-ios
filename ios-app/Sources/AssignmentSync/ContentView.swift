@@ -1,4 +1,8 @@
+#if SWIFT_PACKAGE
+import SharedStorage
+#endif
 import SwiftUI
+import WidgetKit
 
 @MainActor
 struct ContentView: View {
@@ -18,29 +22,45 @@ struct ContentView: View {
     private let eventSync = EventSyncService()
     private let storageKey = "savedAssignmentItems"
 
+    @Environment(\.scenePhase) private var phase
+    @AppStorage("leadMinutes") private var leadMinutes = 1440
+    @AppStorage("completedIDs") private var completedData = Data()
+    @State private var selectedDay = Date()
+    @State private var planItem: Assignment?
+    @State private var sharedText = ""
+    private var completed: Set<String> { (try? JSONDecoder().decode(Set<String>.self, from:completedData)) ?? [] }
+    private var library: [Assignment] {
+        let ids = Set(assignments.map(\.id))
+        return assignments + bookmarks.filter { !ids.contains($0.id) }
+    }
     @State private var bookmarks: [Assignment] = []
     @State private var tab = 0
     @State private var search = ""
     @State private var filter = Scope.all
     @State private var deleting: Assignment?
     @Environment(\.colorScheme) private var scheme
-    private var accent: Color { scheme == .dark ? Color.mint : Color(red:0.02,green:0.41,blue:0.36) }
-    private var paper: Color { scheme == .dark ? Color(red:0.055,green:0.09,blue:0.095) : Color(red:0.95,green:0.965,blue:0.95) }
-    enum Scope: String, CaseIterable { case all = "All deadlines", today = "Today", week = "Next 7 days", overdue = "Past due", pending = "Ready to add" }
+    private var accent: Color { scheme == .dark ? Color.tangerine : Color(red:0.10,green:0.24,blue:0.48) }
+    private var paper: Color { scheme == .dark ? Color(red:0.035,green:0.065,blue:0.13) : Color(red:0.945,green:0.96,blue:0.985) }
+    enum Scope: String, CaseIterable { case all = "All deadlines", submitted = "Submitted", today = "Today", week = "Next 7 days", overdue = "Past due", pending = "Ready to add" }
 
     var body: some View {
         TabView(selection:$tab) {
             planner(saved:false).tabItem { Label("Inbox",systemImage:"tray.full") }.tag(0)
             planner(saved:true).tabItem { Label("Saved",systemImage:"bookmark.fill") }.tag(1)
+            calendarTab.tabItem { Label("Calendar",systemImage:"calendar") }.tag(3)
             preferences.tabItem { Label("Settings",systemImage:"gearshape") }.tag(2)
         }
         .tint(accent)
+        .sheet(item:$planItem) { StudyPlan(item:$0) }
+        .onChange(of:phase) { _,value in if value == .active { checkShared() } }
+        .onChange(of:widgetRows) { _,rows in publishWidget(rows) }
         .onChange(of:tab) { _,_ in search = ""; filter = .all }
         .alert("Delete this deadline?",isPresented:Binding(get:{ deleting != nil },set:{ if !$0 { deleting = nil } }),presenting:deleting) { item in
             Button("Delete",role:.destructive) {
                 do {
                     if bookmarked(item) { try writeBookmarks(bookmarks.filter { $0.id != item.id }) }
                     try writeLocal(local.filter { $0.id != item.id })
+                    completedData = (try? JSONEncoder().encode(completed.subtracting([item.id]))) ?? completedData
                     savedItems[item.id] = nil
                     persistSavedItems()
                 } catch { errorMessage = error.localizedDescription }
@@ -64,10 +84,11 @@ struct ContentView: View {
             } message: { item in
                 Text("\(item.title) will stay in Assignment Sync and be skipped by Add All until you include it again.")
             }
-            .sheet(isPresented:$importing) { Intake(accept: importItems) }
+            .sheet(isPresented:$importing,onDismiss:{ sharedText = ""; checkShared() }) { Intake(text:sharedText,accept: importItems) }
             .sheet(isPresented:$settings) { PrivacySettings() }
             .onAppear {
                 loadSavedItems()
+                checkShared()
                 do {
                     let file = try localURL().deletingLastPathComponent().appendingPathComponent("bookmarks.json")
                     if FileManager.default.fileExists(atPath:file.path) {
@@ -77,6 +98,7 @@ struct ContentView: View {
                     if FileManager.default.fileExists(atPath:url.path) {
                         local = try JSONDecoder().decode([Assignment].self,from:Data(contentsOf:url))
                     }
+                    publishWidget(widgetRows)
                 } catch { errorMessage = error.localizedDescription }
             }
     }
@@ -86,7 +108,9 @@ struct ContentView: View {
         let end = Calendar.current.date(byAdding:.day,value:7,to:now) ?? now
         return (saved ? bookmarks : assignments).filter { item in
             guard search.isEmpty || [item.title,item.course,item.teacher ?? "",item.notes,item.chat ?? ""].joined(separator:" ").localizedCaseInsensitiveContains(search) else { return false }
+            if completed.contains(item.id) && filter != .all && filter != .submitted { return false }
             switch filter {
+            case .submitted: return completed.contains(item.id)
             case .all: return true
             case .pending: return needsAdd(item)
             case .today: return item.dueDate.map(Calendar.current.isDateInToday) ?? false
@@ -160,7 +184,7 @@ struct ContentView: View {
                             Text("Add All (\(pending.count))").bold()
                             Spacer()
                             Text("Calendar & Reminders").font(.caption)
-                        }.padding().foregroundStyle(Color.white).background(Color(red:0.02,green:0.38,blue:0.33),in:RoundedRectangle(cornerRadius:17))
+                        }.padding().foregroundStyle(Color.navy).background(Color.tangerine,in:RoundedRectangle(cornerRadius:17))
                     }.disabled(working).padding(.horizontal,16).padding(.vertical,8).background(.ultraThinMaterial)
                 }
             }
@@ -168,13 +192,13 @@ struct ContentView: View {
     }
 
     private func overview(_ items: [Assignment], saved: Bool) -> some View {
-        let upcoming = items.compactMap(\.dueDate).filter { $0 >= Date() }.sorted()
+        let upcoming = items.filter { !completed.contains($0.id) }.compactMap(\.dueDate).filter { $0 >= Date() }.sorted()
         return VStack(alignment:.leading,spacing:12) {
             HStack {
                 Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.subheadline.weight(.medium))
                 Spacer()
                 Image(systemName:saved ? "bookmark.fill" : "calendar").font(.title3)
-            }.foregroundStyle(Color(red:0.65,green:0.95,blue:0.84))
+            }.foregroundStyle(Color.tangerine)
             Text(upcoming.isEmpty ? (items.isEmpty ? (saved ? "Your collection" : "Your study planner") : "Nothing upcoming") : "\(upcoming.count) upcoming")
                 .font(.system(.largeTitle,design:.rounded,weight:.bold))
             if let next = upcoming.first {
@@ -186,13 +210,21 @@ struct ContentView: View {
         .background(alignment:.trailing) {
             Image(systemName:"bookmark.fill").resizable().scaledToFit().foregroundStyle(.white.opacity(0.07)).rotationEffect(.degrees(16)).offset(x:8,y:22)
         }
-        .background(Color(red:0.024,green:0.30,blue:0.286),in:RoundedRectangle(cornerRadius:24))
+        .background(Color.navy,in:RoundedRectangle(cornerRadius:24))
         .clipShape(RoundedRectangle(cornerRadius:24))
     }
 
     private var preferences: some View {
         NavigationStack {
             Form {
+                Section("Calendar alerts") {
+                    Picker("Before deadline", selection:$leadMinutes) {
+                        ForEach([0,15,30,60,180,720,1440,2880],id:\.self) { minutes in
+                            Text(minutes == 0 ? "Off" : minutes < 60 ? "\(minutes) minutes" : "\(minutes/60) hours").tag(minutes)
+                        }
+                    }
+                    Text("Applies when Add All creates or updates an event. Calendar controls notification delivery.").font(.footnote)
+                }
                 Section("Assignment Sync") {
                     Button("API key & privacy",systemImage:"lock.shield") { settings = true }
                     Label("Bookmarks stay on this iPhone. Add All schedules only the pending assignments in your current view.",systemImage:"bookmark").font(.callout)
@@ -248,10 +280,22 @@ struct ContentView: View {
                 Spacer()
                 Button { toggleBookmark(assignment) } label: {
                     Image(systemName:bookmarked(assignment) ? "bookmark.fill" : "bookmark")
-                        .font(.title3).frame(width:44,height:44)
+                        .font(.title3).foregroundStyle(bookmarked(assignment) ? Color.tangerine : accent).frame(width:44,height:44)
                 }.accessibilityLabel(bookmarked(assignment) ? "Remove from Saved" : "Save assignment").disabled(working)
             }
-            Text(assignment.title).font(.system(.title3,design:.rounded,weight:.bold))
+            let done = completed.contains(assignment.id)
+            Text(assignment.title).font(.system(.title3,design:.rounded,weight:.bold)).strikethrough(done)
+            HStack {
+                Button(done ? "Submitted" : "Mark submitted",systemImage:done ? "checkmark.circle.fill" : "circle") {
+                    var ids = completed
+                    if done { ids.remove(assignment.id) } else { ids.insert(assignment.id) }
+                    completedData = (try? JSONEncoder().encode(ids)) ?? completedData
+                }.disabled(working)
+                Spacer()
+                if !done, let due = assignment.dueDate, due > Date() {
+                    Button("Study plan",systemImage:"sparkles") { planItem = assignment }.disabled(working)
+                }
+            }.font(.subheadline.weight(.medium)).buttonStyle(.borderless).frame(minHeight:44)
             if let chat = assignment.chat { Text(chat).font(.caption) }
             if let changes = assignment.history, let first = changes.first {
                 Text(assignment.teacher.map { "Teacher · \($0)" } ?? "Unconfirmed sender · \(first.by)")
@@ -275,7 +319,9 @@ struct ContentView: View {
             if !assignment.notes.isEmpty {
                 Text(assignment.notes).font(.subheadline).foregroundStyle(.secondary)
             }
-            if savedItems[assignment.id]?.excluded == true {
+            if done {
+                Text("Submitted in Assignment Sync").font(.caption).foregroundStyle(.secondary)
+            } else if savedItems[assignment.id]?.excluded == true {
                 Text(savedItems[assignment.id]?.eventID == nil ? "Removed · Skipped by Add All" : "Calendar only · Skipped by Add All")
                     .font(.caption)
                 Button("Include in Next Add All") {
@@ -284,7 +330,7 @@ struct ContentView: View {
                 }
                 .buttonStyle(.borderless).disabled(working)
             } else if !needsAdd(assignment) && assignment.synced {
-                Label("Synced", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label("Synced", systemImage: "checkmark.circle.fill").foregroundStyle(accent)
             } else if assignment.dueDate != nil {
                 Text("Ready to add").font(.caption).foregroundStyle(.secondary)
             }
@@ -340,7 +386,7 @@ struct ContentView: View {
 
     private func needsAdd(_ assignment: Assignment) -> Bool {
         let saved = savedItems[assignment.id]
-        return assignment.dueDate != nil && saved?.excluded != true &&
+        return !completed.contains(assignment.id) && assignment.dueDate != nil && saved?.excluded != true &&
             (!assignment.synced || saved?.complete == false)
     }
 
@@ -402,7 +448,8 @@ struct ContentView: View {
         var saved = savedItems[assignment.id] ?? SavedItems()
         let revision = assignment.history?.last?.id ?? assignment.messageTimestamp
         if saved.eventID == nil || saved.eventRevision != revision {
-            saved.eventID = try await eventSync.saveEvent(assignment, existing: saved.eventID)
+            saved.eventID = try await eventSync.saveEvent(assignment, existing: saved.eventID, leadMinutes:leadMinutes, previousLead:saved.leadMinutes ?? 1440)
+            saved.leadMinutes = leadMinutes
             saved.eventRevision = revision
             savedItems[assignment.id] = saved
             persistSavedItems()
@@ -464,4 +511,69 @@ struct ContentView: View {
         #endif
         return error.localizedDescription
     }
+}
+
+extension ContentView {
+    private var calendarTab: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment:.leading,spacing:14) {
+                    DatePicker("Deadline date",selection:$selectedDay,displayedComponents:.date)
+                        .datePickerStyle(.graphical).padding(10)
+                        .background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:20))
+                    let days = Set(library.compactMap(\.dueDate).filter { Calendar.current.isDate($0,equalTo:selectedDay,toGranularity:.month) }.map { Calendar.current.startOfDay(for:$0) }).sorted()
+                    if !days.isEmpty {
+                        Text("Deadline days").font(.headline)
+                        ScrollView(.horizontal,showsIndicators:false) {
+                            HStack {
+                                ForEach(days,id:\.self) { day in
+                                    Button(day.formatted(.dateTime.weekday().day())) { selectedDay = day }
+                                        .buttonStyle(.borderedProminent).tint(Calendar.current.isDate(day,inSameDayAs:selectedDay) ? Color.tangerine : Color.navy)
+                                        .foregroundStyle(Calendar.current.isDate(day,inSameDayAs:selectedDay) ? Color.navy : .white)
+                                }
+                            }
+                        }
+                    }
+                    Text(selectedDay.formatted(date:.long,time:.omitted)).font(.title3.bold())
+                    let matches = library.filter { item in item.dueDate.map { Calendar.current.isDate($0,inSameDayAs:selectedDay) } ?? false }.sorted { $0.dueDateISO < $1.dueDateISO }
+                    if matches.isEmpty { Text("No deadlines on this day.").foregroundStyle(.secondary) }
+                    ForEach(matches) { item in assignmentRow(item) }
+                    if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+                }.padding()
+            }.background(paper).navigationTitle("Calendar")
+        }
+    }
+
+    private var widgetRows: [String] {
+        library.filter { !completed.contains($0.id) && $0.dueDate != nil }
+            .sorted { ($0.dueDate ?? .distantPast) < ($1.dueDate ?? .distantPast) }
+            .filter { ($0.dueDate ?? .distantPast) > Date() }.prefix(12)
+            .flatMap { [$0.title,$0.course,$0.dueDate!.ISO8601Format()] }
+    }
+
+    private func publishWidget(_ rows:[String]) {
+        guard let folder = SharedStorage.folder else { return }
+        do {
+            try JSONEncoder().encode(rows).write(to:folder.appendingPathComponent("next.json"),options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+            WidgetCenter.shared.reloadTimelines(ofKind:"AssignmentNext")
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    private func checkShared() {
+        guard !importing, !working, !settings, planItem == nil,
+              let folder = SharedStorage.folder else { return }
+        do {
+            let urls = try FileManager.default.contentsOfDirectory(at:folder,includingPropertiesForKeys:nil)
+            guard let file = urls.first(where:{ $0.lastPathComponent.hasPrefix("inbox-") && $0.pathExtension == "txt" }) else { return }
+            let value = try String(contentsOf:file,encoding:.utf8)
+            try FileManager.default.removeItem(at:file)
+            sharedText = value
+            importing = true
+        } catch { errorMessage = error.localizedDescription }
+    }
+}
+
+extension Color {
+    static let navy = Color(red:0.063,green:0.145,blue:0.29)
+    static let tangerine = Color(red:1,green:0.47,blue:0.16)
 }

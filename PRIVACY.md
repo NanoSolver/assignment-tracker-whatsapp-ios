@@ -8,6 +8,10 @@ You can enter deadlines without an account, network connection or API key. Text 
 
 ## Optional AI analysis
 
+Screenshots and PDFs are read on your device. Only the text you approve goes to the AI service. Text sent through the share extension is queued in a protected app group until the app opens it for review. The widget shares up to twelve upcoming titles, courses and due dates with the app group for display. The widget can show these on your Home Screen. Submission status is local to Assignment Sync.
+
+If you choose **Allow and generate** in Study plan, the course, assignment title, due date, current time and time zone go to OpenRouter and its model provider. Plans are stored locally. Use **Delete study plan** to erase the current plan.
+
 Only after you choose **Allow and analyze**, the app sends the editor contents, reference timestamp, time zone and extraction instructions to OpenRouter over HTTPS using your personal key. OpenRouter routes the request to a Gemini model provider. OpenRouter receives the key for authorization, your network address and request metadata. Usage may be billed to your account. The developer does not operate a proxy or receive a copy of your request.
 
 The key stays in the device Keychain, accessible when unlocked, and does not sync to other devices. Remove names, contact details and other private content before submitting text. Only share material you have permission to send. Providers may retain or use data for model improvement depending on their terms and settings. Review [OpenRouter’s policy](https://openrouter.ai/privacy) and your provider settings. Contact the provider for deletion of previously submitted data.

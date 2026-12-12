@@ -4,3 +4,12 @@ infoPath: Info.plist
 resources:
   - Icon60@2x.png
   - Icon60@3x.png
+product: AssignmentSync
+entitlementsPath: Store/Shared.entitlements
+extensions:
+  - product: NextDeadline
+    infoPath: Store/NextDeadline.plist
+    entitlementsPath: Store/Shared.entitlements
+  - product: ShareDeadline
+    infoPath: Store/ShareDeadline.plist
+    entitlementsPath: Store/Shared.entitlements
