@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
-import makeWASocket, { DisconnectReason, useMultiFileAuthState } from '@whiskeysockets/baileys';
+import makeWASocket, { DisconnectReason, fetchLatestWaWebVersion, useMultiFileAuthState } from '@whiskeysockets/baileys';
 import { AssignmentStore } from './store.js';
 import { createApp } from './api.js';
 import { createExtractor } from './extract.js';
@@ -11,16 +11,19 @@ import { extractText, timestampISO } from './messages.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const targetJid = process.env.TARGET_GROUP_JID?.trim() || '';
-const apiKey = process.env.GEMINI_API_KEY?.trim();
+const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
+const apiKey = openRouterKey || process.env.GEMINI_API_KEY?.trim();
+const provider = openRouterKey ? 'openrouter' : 'gemini';
 const timeZone = process.env.TIME_ZONE?.trim() || 'Asia/Kolkata';
 const port = Number(process.env.PORT || 3000);
 if (targetJid && !/^\d+(?:-\d+)?@g\.us$/.test(targetJid)) throw new Error('TARGET_GROUP_JID must be a group JID ending in @g.us');
-if (targetJid && !apiKey) throw new Error('Set GEMINI_API_KEY in listener/.env');
+if (targetJid && !apiKey) throw new Error('Set OPENROUTER_API_KEY or GEMINI_API_KEY in listener/.env');
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT');
 try { new Intl.DateTimeFormat('en-US', { timeZone }); } catch { throw new Error('Invalid TIME_ZONE'); }
 
 const store = new AssignmentStore(path.join(root, 'assignments.json'));
-const extract = apiKey ? createExtractor(apiKey, timeZone) : null;
+const model = process.env.OPENROUTER_MODEL?.trim() || undefined;
+const extract = apiKey ? createExtractor(apiKey, timeZone, provider, fetch, model) : null;
 const app = createApp(store);
 app.listen(port, '0.0.0.0', () => console.log(`HTTP server listening on 0.0.0.0:${port}`));
 
@@ -55,8 +58,10 @@ function enqueue(message) {
 let reconnectTimer;
 async function connect() {
   const { state, saveCreds } = await useMultiFileAuthState(path.join(root, 'auth_info'));
+  const { version } = await fetchLatestWaWebVersion();
   const sock = makeWASocket({
     auth: state,
+    version,
     logger: pino({ level: 'silent' }),
     markOnlineOnConnect: false,
     syncFullHistory: true
@@ -84,6 +89,7 @@ async function connect() {
     }
     if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode;
+      console.warn('WhatsApp connection closed:', code ?? 'no status code', lastDisconnect?.error?.message ?? 'no error message');
       if (code === DisconnectReason.loggedOut) {
         console.error('WhatsApp logged out. Remove auth_info and link again.');
       } else {

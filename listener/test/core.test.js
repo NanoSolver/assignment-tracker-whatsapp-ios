@@ -6,6 +6,7 @@ import path from 'node:path';
 import { AssignmentStore } from '../src/store.js';
 import { createApp } from '../src/api.js';
 import { extractText, timestampISO } from '../src/messages.js';
+import { createExtractor } from '../src/extract.js';
 
 test('text and captions are extracted from normal and wrapped messages', () => {
   assert.equal(extractText({ conversation: '  Submit lab Friday  ' }), 'Submit lab Friday');
@@ -17,6 +18,24 @@ test('message timestamps use WhatsApp seconds', () => {
   assert.equal(timestampISO(1_700_000_000), '2023-11-14T22:13:20.000Z');
   assert.equal(timestampISO({ toNumber: () => 1_700_000_000 }), '2023-11-14T22:13:20.000Z');
   assert.equal(timestampISO(null), null);
+});
+
+test('OpenRouter uses Gemini with a strict schema and parses the deadline', async () => {
+  let requestBody;
+  const request = async (_url, options) => {
+    requestBody = JSON.parse(options.body);
+    return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({
+      isAssignment: true, title: ' Lab report ', course: 'Physics',
+      dueDateISO: '2026-12-13T23:59:00+05:30', notes: 'Submit online'
+    }) } }] }) };
+  };
+  const extract = createExtractor('test-key', 'Asia/Kolkata', 'openrouter', request);
+  const assignment = await extract('Lab report due tomorrow', '2026-12-12T10:00:00Z');
+  assert.equal(requestBody.model, 'google/gemini-2.5-flash-lite');
+  assert.equal(requestBody.response_format.type, 'json_schema');
+  assert.equal(requestBody.response_format.json_schema.strict, true);
+  assert.equal(assignment.title, 'Lab report');
+  assert.equal(assignment.dueDateISO, '2026-12-13T18:29:00.000Z');
 });
 
 test('processed IDs and sync state persist across restarts', () => {

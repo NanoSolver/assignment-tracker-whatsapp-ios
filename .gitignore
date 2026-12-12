@@ -5,3 +5,4 @@ listener/assignments.json
 ios-app/.build/
 ios-app/xtool/
 ios-app/.swiftpm/
+ios-app/.bsp/
