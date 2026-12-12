@@ -18,11 +18,22 @@ struct Intake: View {
             Form {
                 if drafts.isEmpty {
                     Section {
+                        VStack(alignment:.leading,spacing:10) {
+                            Label("New assignment",systemImage:"bookmark.fill").font(.caption.bold())
+                            Text("Start with a date or a message").font(.system(.title2,design:.rounded,weight:.bold))
+                            Text("Check your list before adding it to Calendar and Reminders.").font(.subheadline)
+                        }.padding(.vertical,8).foregroundStyle(.white)
+                    }.listRowBackground(Color(red:0.024,green:0.30,blue:0.286))
+                    Section {
                         Button("Enter a deadline manually", systemImage:"square.and.pencil") { drafts = [Draft()] }
                     } footer: { Text("Manual entry works offline without an API key.") }
                     Section("Import with AI") {
                         Button("Choose a text file", systemImage:"doc") { picking = true }
-                        TextEditor(text:$text).frame(minHeight:150).autocorrectionDisabled()
+                        TextEditor(text:$text).frame(minHeight:130).autocorrectionDisabled()
+                            .accessibilityLabel("Message excerpt")
+                            .overlay(alignment:.topLeading) {
+                                if text.isEmpty { Text("Paste a class announcement here…").foregroundStyle(.secondary).padding(.top,8).padding(.leading,5).allowsHitTesting(false) }
+                            }
                         Text("\(text.count) / 20,000 characters").foregroundStyle(.secondary)
                         DatePicker("If no timestamp",selection:$reference)
                         Button("Review sharing",systemImage:"arrow.up.circle") { consent = true }
@@ -44,7 +55,7 @@ struct Intake: View {
                             if !draft.source.isEmpty { Text(draft.source).font(.footnote).foregroundStyle(.secondary) }
                         }
                     }
-                    Button("Save selected to list") {
+                    Button("Add selected to Inbox") {
                         do {
                             try accept(drafts.filter(\.selected).map { $0.assignment() })
                             dismiss()

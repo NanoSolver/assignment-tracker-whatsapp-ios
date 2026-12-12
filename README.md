@@ -2,6 +2,10 @@
 
 ## Standalone iPhone app
 
+**Inbox** shows entered, imported and (in the companion build) fetched deadlines. Tap a bookmark or choose **Save visible assignments** in the ellipsis menu. **Saved** keeps protected offline copies across launches, even if the PC is unavailable. A successful sync refreshes matching copies by assignment ID. A group or assignment disappearing from the PC does not erase your saved copy. Tap the filled bookmark to remove it from Saved. This leaves Calendar and Reminders alone.
+
+Use search and the deadline menu to narrow the current tab. **Add All** applies only to the pending items shown there. Its count reflects that selection. Open **Settings** for privacy, personal keys and the optional PC address.
+
 Open **Add deadlines** for offline manual entry, pasted messages or an unzipped UTF-8 text export. AI analysis is optional. Save your personal OpenRouter key in **API key & privacy**. Review the excerpt before sharing and check the returned deadlines before saving to the local list. **Add All** is the only action that writes events and reminders. The key never comes from the listener or repository.
 
 The [App Store build guide](release/README.md) covers the standalone Xcode target and pre-submission checks. See the [privacy policy](PRIVACY.md). For a standalone SwiftPM compile check run `ASSIGNMENT_STANDALONE=1 xtool dev build` in ios-app. The default xtool build also includes the personal PC companion below.

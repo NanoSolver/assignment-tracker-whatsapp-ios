@@ -1,3 +1,6 @@
 version: 1
 bundleID: com.parik.assignment-sync
 infoPath: Info.plist
+resources:
+  - Icon60@2x.png
+  - Icon60@3x.png

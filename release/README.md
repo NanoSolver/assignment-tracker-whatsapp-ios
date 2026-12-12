@@ -5,7 +5,7 @@ The public target is a standalone planner. Its XcodeGen specification compiles t
 ## Build and submit
 
 1. Confirm the Apple Developer Program team, registered bundle identifier, app name and availability. Set the final identifier in ios-app/project.yml. Use an Apple signing team that owns it.
-2. Finalize the icon and include an opaque 1024 × 1024 image named in Store/Assets.xcassets/AppIcon.appiconset/Contents.json. Confirm the approved privacy policy and support page are public without a login. Update links in Intake.swift if hosting changes.
+2. Verify the approved bookmark icon in Store/Assets.xcassets/AppIcon.appiconset and check its appearance on a device. Confirm the approved privacy policy and support page are public without a login. Update links in Intake.swift if hosting changes.
 3. On macOS with a supported Xcode and XcodeGen, run the commands below from ios-app. Select the team under Signing & Capabilities and use automatic signing. Check that PC_COMPANION is absent in Release and PrivacyInfo.xcprivacy is bundled once.
 
 ```sh
@@ -18,7 +18,7 @@ open AssignmentSync.xcodeproj
 
 ## Release checks
 
-- With no PC, account or key, enter a fictional task manually. Confirm it survives relaunch. Deny one permission, then retry after granting access. Check one event and one reminder, retry Add All and test both removal choices.
+- With no PC, account or key, enter two fictional tasks manually. Bookmark one, relaunch and check Saved. Check the visible count after filtering. Confirm Add All in Saved schedules only that task. Deny one permission, then retry after granting access. Check one event and one reminder, retry Add All and test both removal choices. Removing a bookmark alone must leave both entries intact.
 - Use an unzipped UTF-8 text export and pasted text. Cancel AI sharing and check zero requests. Test invalid keys, offline mode, a valid personal test key, an extension and multiple deadlines. Review exact source excerpts, time zones, duplicates, local deletion and key replacement/deletion. Check large files and the 20,000-character limit.
 - Inspect the archive privacy report. Review provider retention, account linkage, user content, identifiers and diagnostics with the owner before completing App Privacy. The manifest declares app-only defaults access and no tracking. It does not decide third-party disclosure answers.
 - Provide review access for optional AI through a dedicated restricted test credential in private review notes if needed. Never include a shared production key in source, app assets, screenshots or public documentation.

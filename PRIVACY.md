@@ -14,6 +14,8 @@ The key stays in the device Keychain, accessible when unlocked, and does not syn
 
 ## Calendar, Reminders and deletion
 
+Bookmarks save a protected local copy of an assignment and its available source history for offline viewing. Tap a filled bookmark to remove that copy from Saved. The original Inbox entry and any Calendar or Reminders copies are separate.
+
 Only **Add All** requests full Calendar and Reminders access to create or update items. The app uses stored identifiers to find items for updates and removal. Notes may contain source text. Apple or another configured account provider may sync these entries to other devices or shared calendars. Review your default destination accounts before saving.
 
 Use **Remove…** to remove saved copies, then **Delete from list** to delete a local deadline. Use **API key & privacy → Delete key** before uninstalling. Deleting a local key does not revoke it at OpenRouter. You can revoke Calendar and Reminders access in iOS Settings.

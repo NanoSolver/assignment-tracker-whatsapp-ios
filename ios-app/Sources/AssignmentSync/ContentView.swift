@@ -9,7 +9,6 @@ struct ContentView: View {
     @State private var remote: [Assignment] = []
     @State private var importing = false
     @State private var settings = false
-    @AppStorage("introSeen") private var introSeen = false
     private var assignments: [Assignment] { (local + remote).sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) } }
     @State private var savedItems: [String: SavedItems] = [:]
     @State private var working = false
@@ -19,61 +18,35 @@ struct ContentView: View {
     private let eventSync = EventSyncService()
     private let storageKey = "savedAssignmentItems"
 
+    @State private var bookmarks: [Assignment] = []
+    @State private var tab = 0
+    @State private var search = ""
+    @State private var filter = Scope.all
+    @State private var deleting: Assignment?
+    @Environment(\.colorScheme) private var scheme
+    private var accent: Color { scheme == .dark ? Color.mint : Color(red:0.02,green:0.41,blue:0.36) }
+    private var paper: Color { scheme == .dark ? Color(red:0.055,green:0.09,blue:0.095) : Color(red:0.95,green:0.965,blue:0.95) }
+    enum Scope: String, CaseIterable { case all = "All deadlines", today = "Today", week = "Next 7 days", overdue = "Past due", pending = "Ready to add" }
+
     var body: some View {
-        NavigationStack {
-            Form {
-                if !introSeen {
-                    Section("Get started") {
-                        Text("Enter a deadline offline or review a chat excerpt with your own AI key. Check the results, then use Add All to create calendar events and reminders.")
-                        Button("Got it") { introSeen = true }
-                    }
-                }
-                Section {
-                    Button("Add deadlines", systemImage:"plus.circle.fill") { importing = true }.disabled(working)
-                    Button("API key & privacy", systemImage:"lock.shield") { settings = true }
-                }
-                #if PC_COMPANION
-                Section("PC listener") {
-                    TextField("http://192.168.1.42:3000", text: $listenerURL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .disabled(working)
-                    Button("Sync") { Task { await refresh() } }
-                        .disabled(working)
-                    Text("Keep your iPhone and PC on the same Wi-Fi. Start the listener before syncing.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                #endif
-
-                if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(.red) }
-                }
-                if let statusMessage {
-                    Section { Text(statusMessage).foregroundStyle(.secondary) }
-                }
-
-                Section {
-                    if assignments.isEmpty {
-                        ContentUnavailableView("No deadlines yet", systemImage: "calendar.badge.clock", description: Text("Tap Add deadlines to enter one or import text."))
-                    } else {
-                        ForEach(assignments) { assignment in
-                            assignmentRow(assignment)
-                        }
-                    }
-                } header: {
-                    HStack {
-                        Text("Assignments")
-                        Spacer()
-                        if assignments.contains(where: needsAdd) {
-                            Button("Add All") { Task { await addAll() } }
-                                .disabled(working)
-                        }
-                    }
-                }
+        TabView(selection:$tab) {
+            planner(saved:false).tabItem { Label("Inbox",systemImage:"tray.full") }.tag(0)
+            planner(saved:true).tabItem { Label("Saved",systemImage:"bookmark.fill") }.tag(1)
+            preferences.tabItem { Label("Settings",systemImage:"gearshape") }.tag(2)
+        }
+        .tint(accent)
+        .onChange(of:tab) { _,_ in search = ""; filter = .all }
+        .alert("Delete this deadline?",isPresented:Binding(get:{ deleting != nil },set:{ if !$0 { deleting = nil } }),presenting:deleting) { item in
+            Button("Delete",role:.destructive) {
+                do {
+                    if bookmarked(item) { try writeBookmarks(bookmarks.filter { $0.id != item.id }) }
+                    try writeLocal(local.filter { $0.id != item.id })
+                    savedItems[item.id] = nil
+                    persistSavedItems()
+                } catch { errorMessage = error.localizedDescription }
             }
-            .navigationTitle("Assignment Sync")
+            Button("Cancel",role:.cancel) {}
+        } message: { item in Text("Remove \(item.title) from Inbox and Saved on this iPhone.") }
             .confirmationDialog("Remove saved items?", isPresented: Binding(
                 get: { removal != nil }, set: { if !$0 { removal = nil } }
             ), presenting: removal) { item in
@@ -96,20 +69,189 @@ struct ContentView: View {
             .onAppear {
                 loadSavedItems()
                 do {
+                    let file = try localURL().deletingLastPathComponent().appendingPathComponent("bookmarks.json")
+                    if FileManager.default.fileExists(atPath:file.path) {
+                        bookmarks = try JSONDecoder().decode([Assignment].self,from:Data(contentsOf:file))
+                    }
                     let url = try localURL()
                     if FileManager.default.fileExists(atPath:url.path) {
                         local = try JSONDecoder().decode([Assignment].self,from:Data(contentsOf:url))
                     }
                 } catch { errorMessage = error.localizedDescription }
             }
+    }
+
+    private func shown(_ saved: Bool) -> [Assignment] {
+        let now = Date()
+        let end = Calendar.current.date(byAdding:.day,value:7,to:now) ?? now
+        return (saved ? bookmarks : assignments).filter { item in
+            guard search.isEmpty || [item.title,item.course,item.teacher ?? "",item.notes,item.chat ?? ""].joined(separator:" ").localizedCaseInsensitiveContains(search) else { return false }
+            switch filter {
+            case .all: return true
+            case .pending: return needsAdd(item)
+            case .today: return item.dueDate.map(Calendar.current.isDateInToday) ?? false
+            case .week: return item.dueDate.map { $0 >= now && $0 < end } ?? false
+            case .overdue: return item.dueDate.map { $0 < now } ?? false
+            }
+        }.sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
+    }
+
+    private func planner(saved: Bool) -> some View {
+        let items = shown(saved)
+        let pending = items.filter(needsAdd)
+        return NavigationStack {
+            ScrollView {
+                LazyVStack(alignment:.leading,spacing:14) {
+                    if search.isEmpty && filter == .all {
+                        overview(saved ? bookmarks : assignments, saved:saved)
+                    }
+                    if let errorMessage { Label(errorMessage,systemImage:"exclamationmark.circle").foregroundStyle(.red).font(.callout) }
+                    if let statusMessage { Text(statusMessage).font(.callout).foregroundStyle(.secondary) }
+                    if working { ProgressView().frame(maxWidth:.infinity) }
+                    HStack {
+                        Menu {
+                            Picker("Show",selection:$filter) {
+                                ForEach(Scope.allCases,id:\.self) { option in Text(option.rawValue).tag(option) }
+                            }
+                        } label: { Label(filter.rawValue,systemImage:"line.3.horizontal.decrease.circle").font(.headline).frame(minHeight:44) }
+                        Spacer()
+                        Text("\(items.count)").monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    if items.isEmpty {
+                        if !search.isEmpty || filter != .all {
+                            ContentUnavailableView("No matches",systemImage:"magnifyingglass",description:Text("Try another course or filter."))
+                            Button("Clear filters") { filter = .all; search = "" }.frame(maxWidth:.infinity)
+                        } else if saved {
+                            ContentUnavailableView("Keep deadlines handy",systemImage:"bookmark",description:Text("Tap a bookmark in Inbox to keep a copy here, even offline."))
+                            Button("Go to Inbox") { tab = 0 }.frame(maxWidth:.infinity)
+                        } else {
+                            ContentUnavailableView("Start your list",systemImage:"text.badge.plus",description:Text("Enter a deadline or import a class announcement."))
+                            Button("Add deadlines") { importing = true }.buttonStyle(.borderedProminent).frame(maxWidth:.infinity)
+                        }
+                    }
+                    ForEach(items) { item in assignmentRow(item) }
+                }.padding(.horizontal,18).padding(.bottom,24)
+            }
+            .background(paper.ignoresSafeArea())
+            .navigationTitle(saved ? "Saved" : "Inbox")
+            .searchable(text:$search,prompt:"Search courses and assignments")
+            .toolbar {
+                ToolbarItemGroup(placement:.topBarTrailing) {
+                    #if PC_COMPANION
+                    Button("Sync",systemImage:"arrow.triangle.2.circlepath") {
+                        if listenerURL.isEmpty { tab = 2 } else { Task { await refresh() } }
+                    }.disabled(working)
+                    #endif
+                    Menu {
+                        Button("Add deadlines",systemImage:"plus") { importing = true }
+                        if !saved && items.contains(where: { !bookmarked($0) }) {
+                            Button("Save visible assignments",systemImage:"bookmark") { saveVisible(items) }
+                        }
+                        Button("API key & privacy",systemImage:"lock.shield") { settings = true }
+                    } label: { Image(systemName:"ellipsis.circle") }.accessibilityLabel("Assignment menu").disabled(working)
+                    Button("Add deadlines",systemImage:"plus.circle.fill") { importing = true }.disabled(working)
+                }
+            }
+            .safeAreaInset(edge:.bottom) {
+                if !pending.isEmpty {
+                    Button { Task { await addAll(pending) } } label: {
+                        HStack {
+                            Image(systemName:"calendar.badge.plus")
+                            Text("Add All (\(pending.count))").bold()
+                            Spacer()
+                            Text("Calendar & Reminders").font(.caption)
+                        }.padding().foregroundStyle(Color.white).background(Color(red:0.02,green:0.38,blue:0.33),in:RoundedRectangle(cornerRadius:17))
+                    }.disabled(working).padding(.horizontal,16).padding(.vertical,8).background(.ultraThinMaterial)
+                }
+            }
         }
+    }
+
+    private func overview(_ items: [Assignment], saved: Bool) -> some View {
+        let upcoming = items.compactMap(\.dueDate).filter { $0 >= Date() }.sorted()
+        return VStack(alignment:.leading,spacing:12) {
+            HStack {
+                Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.subheadline.weight(.medium))
+                Spacer()
+                Image(systemName:saved ? "bookmark.fill" : "calendar").font(.title3)
+            }.foregroundStyle(Color(red:0.65,green:0.95,blue:0.84))
+            Text(upcoming.isEmpty ? (items.isEmpty ? (saved ? "Your collection" : "Your study planner") : "Nothing upcoming") : "\(upcoming.count) upcoming")
+                .font(.system(.largeTitle,design:.rounded,weight:.bold))
+            if let next = upcoming.first {
+                Label("Next · " + next.formatted(date:.abbreviated,time:.shortened),systemImage:"clock")
+            } else {
+                Text(saved ? "Available on this iPhone" : "Bookmark to keep. Add All to schedule.").font(.subheadline)
+            }
+        }.foregroundStyle(.white).padding(22).frame(maxWidth:.infinity,alignment:.leading)
+        .background(alignment:.trailing) {
+            Image(systemName:"bookmark.fill").resizable().scaledToFit().foregroundStyle(.white.opacity(0.07)).rotationEffect(.degrees(16)).offset(x:8,y:22)
+        }
+        .background(Color(red:0.024,green:0.30,blue:0.286),in:RoundedRectangle(cornerRadius:24))
+        .clipShape(RoundedRectangle(cornerRadius:24))
+    }
+
+    private var preferences: some View {
+        NavigationStack {
+            Form {
+                Section("Assignment Sync") {
+                    Button("API key & privacy",systemImage:"lock.shield") { settings = true }
+                    Label("Bookmarks stay on this iPhone. Add All schedules only the pending assignments in your current view.",systemImage:"bookmark").font(.callout)
+                }
+                #if PC_COMPANION
+                Section("PC listener") {
+                    TextField("http://192.168.1.42:3000", text:$listenerURL)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(working)
+                    Button("Sync now",systemImage:"arrow.triangle.2.circlepath") { tab = 0; Task { await refresh() } }.disabled(working || listenerURL.isEmpty)
+                    Text("Connect to your PC on the same network. Sync refreshes bookmarked deadlines too.").font(.footnote).foregroundStyle(.secondary)
+                }
+                #endif
+            }.navigationTitle("Settings").scrollContentBackground(.hidden).background(paper)
+        }
+    }
+
+    private func bookmarked(_ item: Assignment) -> Bool { bookmarks.contains { $0.id == item.id } }
+
+    private func writeBookmarks(_ items:[Assignment]) throws {
+        let url = try localURL().deletingLastPathComponent().appendingPathComponent("bookmarks.json")
+        try JSONEncoder().encode(items).write(to:url,options:[.atomic,.completeFileProtection])
+        bookmarks = items
+    }
+
+    private func saveVisible(_ items:[Assignment]) {
+        do {
+            let additions = items.filter { !bookmarked($0) }
+            try writeBookmarks(bookmarks + additions)
+            statusMessage = "Saved \(additions.count) new assignments."
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    private func toggleBookmark(_ item:Assignment) {
+        do {
+            let removing = bookmarked(item)
+            try writeBookmarks(removing ? bookmarks.filter { $0.id != item.id } : bookmarks + [item])
+            statusMessage = removing ? "Removed from Saved." : "Saved for offline access."
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    private func updateBookmarks(_ incoming:[Assignment]) throws {
+        guard !bookmarks.isEmpty else { return }
+        let latest = Dictionary(incoming.map { ($0.id,$0) },uniquingKeysWith:{ _,new in new })
+        try writeBookmarks(bookmarks.map { latest[$0.id] ?? $0 })
     }
 
     @ViewBuilder
     private func assignmentRow(_ assignment: Assignment) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(assignment.course).font(.caption.weight(.semibold)).foregroundStyle(.tint)
-            Text(assignment.title).font(.headline)
+            HStack(alignment:.center) {
+                Text(assignment.course.uppercased()).font(.caption.bold()).tracking(0.8)
+                    .foregroundStyle(accent).padding(.vertical,6).padding(.horizontal,10).background(accent.opacity(0.1),in:Capsule())
+                Spacer()
+                Button { toggleBookmark(assignment) } label: {
+                    Image(systemName:bookmarked(assignment) ? "bookmark.fill" : "bookmark")
+                        .font(.title3).frame(width:44,height:44)
+                }.accessibilityLabel(bookmarked(assignment) ? "Remove from Saved" : "Save assignment").disabled(working)
+            }
+            Text(assignment.title).font(.system(.title3,design:.rounded,weight:.bold))
             if let chat = assignment.chat { Text(chat).font(.caption) }
             if let changes = assignment.history, let first = changes.first {
                 Text(assignment.teacher.map { "Teacher · \($0)" } ?? "Unconfirmed sender · \(first.by)")
@@ -124,8 +266,8 @@ struct ContentView: View {
                 }
             }
             if let due = assignment.dueDate {
-                Label(due.formatted(date: .abbreviated, time: .shortened), systemImage: "clock")
-                    .font(.subheadline)
+                Label((due < Date() ? "Past due · " : "") + due.formatted(date: .abbreviated, time: .shortened), systemImage: "clock")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(due < Date() ? Color.red : accent)
             } else {
                 Label("Invalid due date", systemImage: "exclamationmark.triangle")
                     .font(.subheadline).foregroundStyle(.red)
@@ -144,22 +286,18 @@ struct ContentView: View {
             } else if !needsAdd(assignment) && assignment.synced {
                 Label("Synced", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             } else if assignment.dueDate != nil {
-                Text("Pending · Tap Add All to save to Calendar and Reminders").font(.caption)
+                Text("Ready to add").font(.caption).foregroundStyle(.secondary)
             }
             if let saved = savedItems[assignment.id], saved.eventID != nil || saved.reminderID != nil {
                 Button("Remove…", role: .destructive) { removal = assignment }
                     .buttonStyle(.borderless).disabled(working)
             } else if assignment.groupJid == "local" {
-                Button("Delete from list",role:.destructive) {
-                    do {
-                        try writeLocal(local.filter { $0.id != assignment.id })
-                        savedItems[assignment.id] = nil
-                        persistSavedItems()
-                    } catch { errorMessage = error.localizedDescription }
-                }.buttonStyle(.borderless).disabled(working)
+                Button("Delete from list",role:.destructive) { deleting = assignment }.disabled(working)
             }
         }
-        .padding(.vertical, 4)
+        .padding(18).frame(maxWidth:.infinity,alignment:.leading)
+        .background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:20))
+        .overlay(RoundedRectangle(cornerRadius:20).stroke(.primary.opacity(0.06)))
     }
 
     private func localURL() throws -> URL {
@@ -176,6 +314,9 @@ struct ContentView: View {
         var ids = Set(local.map(\.id))
         let additions = items.filter { ids.insert($0.id).inserted }
         try writeLocal(local + additions)
+        tab = 0
+        filter = .all
+        search = ""
         statusMessage = "Added \(additions.count) to your list. Skipped \(items.count - additions.count) duplicates."
         errorMessage = nil
     }
@@ -188,6 +329,7 @@ struct ContentView: View {
         defer { working = false }
         do {
             remote = try await AssignmentService(address: listenerURL).fetch()
+            try updateBookmarks(remote)
             statusMessage = "Loaded \(assignments.count) assignment\(assignments.count == 1 ? "" : "s")."
         } catch {
             errorMessage = readable(error)
@@ -225,7 +367,7 @@ struct ContentView: View {
         }
     }
 
-    private func addAll() async {
+    private func addAll(_ batch: [Assignment]) async {
         guard !working else { return }
         working = true
         errorMessage = nil
@@ -235,7 +377,7 @@ struct ContentView: View {
         var failures: [String] = []
         do { try await eventSync.prepareToAdd() }
         catch { errorMessage = readable(error); return }
-        for assignment in assignments where needsAdd(assignment) {
+        for assignment in batch where needsAdd(assignment) {
             do {
                 try await addAndAcknowledge(assignment)
                 count += 1
@@ -245,7 +387,10 @@ struct ContentView: View {
         }
         #if PC_COMPANION
         if !remote.isEmpty {
-            do { remote = try await AssignmentService(address: listenerURL).fetch() }
+            do {
+                remote = try await AssignmentService(address: listenerURL).fetch()
+                try updateBookmarks(remote)
+            }
             catch { failures.append("Refresh: \(readable(error))") }
         }
         #endif
@@ -273,11 +418,19 @@ struct ContentView: View {
             if let index = updated.firstIndex(where: { $0.id == assignment.id }) {
                 updated[index].synced = true
                 try writeLocal(updated)
+                try updateBookmarks(updated)
             }
             return
         }
         #if PC_COMPANION
-        try await AssignmentService(address: listenerURL).markSynced(assignment.id, revision: revision)
+        do {
+            try await AssignmentService(address: listenerURL).markSynced(assignment.id, revision: revision)
+        } catch {
+            throw AcknowledgmentError(detail:readable(error))
+        }
+        var acknowledged = assignment
+        acknowledged.synced = true
+        try updateBookmarks([acknowledged])
         #endif
     }
 
@@ -285,6 +438,13 @@ struct ContentView: View {
         guard let data = UserDefaults.standard.data(forKey: storageKey),
               let decoded = try? JSONDecoder().decode([String: SavedItems].self, from: data) else { return }
         savedItems = decoded
+    }
+
+    private struct AcknowledgmentError: LocalizedError {
+        let detail: String
+        var errorDescription: String? {
+            "Saved to Calendar and Reminders. Reconnect and sync, then retry Add All to confirm with the PC. \(detail)"
+        }
     }
 
     private func persistSavedItems() {
