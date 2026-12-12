@@ -1,0 +1,27 @@
+name: AssignmentSync
+options:
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  AssignmentSync:
+    type: application
+    platform: iOS
+    sources:
+      - Sources/AssignmentSync
+      - Store/PrivacyInfo.xcprivacy
+      - Store/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.parik.assignment-sync
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Assignment Sync
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: Create and remove calendar events for deadlines you choose to save.
+        INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: Create and remove reminders for deadlines you choose to save.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic

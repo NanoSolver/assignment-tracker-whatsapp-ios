@@ -1,5 +1,13 @@
 # Assignment Sync
 
+## Standalone iPhone app
+
+Open **Add deadlines** for offline manual entry, pasted messages or an unzipped UTF-8 text export. AI analysis is optional. Save your personal OpenRouter key in **API key & privacy**. Review the excerpt before sharing and check the returned deadlines before saving to the local list. **Add All** is the only action that writes events and reminders. The key never comes from the listener or repository.
+
+The [App Store build guide](release/README.md) covers the standalone Xcode target and pre-submission checks. See the [privacy policy](PRIVACY.md). For a standalone SwiftPM compile check run `ASSIGNMENT_STANDALONE=1 xtool dev build` in ios-app. The default xtool build also includes the personal PC companion below.
+
+## Personal PC companion
+
 A PC listener reads one selected WhatsApp Community sub-group through a Linked Device, extracts dated class work with Gemini, and serves it to an iPhone app. The app lets you review each item before adding it to Calendar and Reminders. The listener never calls WhatsApp send or read-receipt APIs.
 
 ## Project layout

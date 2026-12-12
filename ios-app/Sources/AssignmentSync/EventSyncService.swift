@@ -46,7 +46,7 @@ final class EventSyncService {
         event.title = "\(assignment.course): \(assignment.title)"
         event.startDate = dueDate.addingTimeInterval(-3600)
         event.endDate = dueDate
-        event.notes = "\(assignment.notes)\n\nOriginal WhatsApp message (\(assignment.messageTimestamp)):\n\(assignment.originalMessage)"
+        event.notes = assignment.calendarNotes
         event.addAlarm(EKAlarm(absoluteDate: dueDate.addingTimeInterval(-24 * 3600)))
         try store.save(event, span: .thisEvent)
         return event.eventIdentifier
@@ -58,7 +58,7 @@ final class EventSyncService {
         let reminder = existing.flatMap { store.calendarItem(withIdentifier: $0) as? EKReminder } ?? EKReminder(eventStore: store)
         if reminder.calendar == nil { reminder.calendar = calendar }
         reminder.title = "\(assignment.course): \(assignment.title)"
-        reminder.notes = "\(assignment.notes)\n\nOriginal WhatsApp message:\n\(assignment.originalMessage)"
+        reminder.notes = assignment.calendarNotes
         var components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: dueDate)
         components.timeZone = .current
         reminder.startDateComponents = components

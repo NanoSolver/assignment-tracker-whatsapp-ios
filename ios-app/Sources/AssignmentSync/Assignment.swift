@@ -18,10 +18,16 @@ struct Assignment: Codable, Identifiable {
     let messageTimestamp: String
     let originalMessage: String
     let groupJid: String
-    let synced: Bool
+    var synced: Bool
     let chat: String?
     let teacher: String?
     let history: [DeadlineChange]?
+
+    var calendarNotes: String {
+        guard !originalMessage.isEmpty else { return notes }
+        let label = groupJid == "local" ? "Source" : "WhatsApp (\(messageTimestamp))"
+        return [notes, "\(label)\n\(originalMessage)"].filter { !$0.isEmpty }.joined(separator:"\n\n")
+    }
 
     var dueDate: Date? {
         let fractional = ISO8601DateFormatter()

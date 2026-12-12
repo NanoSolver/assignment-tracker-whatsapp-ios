@@ -1,23 +1,28 @@
 import Foundation
 
 enum SyncError: LocalizedError {
+    #if PC_COMPANION
     case invalidURL
+    case server(Int)
+    #endif
     case invalidDate
     case missingCalendar
     case missingReminderList
-    case server(Int)
 
     var errorDescription: String? {
         switch self {
+        #if PC_COMPANION
         case .invalidURL: return "Enter your PC address as http://192.168.x.x:3000 (no path)."
-        case .invalidDate: return "This assignment has an invalid due date. Check the listener's AI result."
+        case .server(let code): return "The listener returned HTTP \(code). Check that it is running on your PC."
+        #endif
+        case .invalidDate: return "This assignment has an invalid due date. Check the date and try again."
         case .missingCalendar: return "No writable calendar is available. Create or enable one in Calendar settings."
         case .missingReminderList: return "No writable Reminders list is available. Create or enable one in Reminders."
-        case .server(let code): return "The listener returned HTTP \(code). Check that it is running on your PC."
         }
     }
 }
 
+#if PC_COMPANION
 struct AssignmentService {
     let baseURL: URL
 
@@ -59,3 +64,4 @@ struct AssignmentService {
         guard (200...299).contains(http.statusCode) else { throw SyncError.server(http.statusCode) }
     }
 }
+#endif
