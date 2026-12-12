@@ -48,6 +48,8 @@ Calendar events are one-hour blocks ending at the due time, with an alarm 24 hou
 
 ## Troubleshooting
 
+- **Missing messages during catch-up** — The listener accepts live and offline deliveries. Automatic resend requests for failed decryption are disabled because rejected requests can crash Baileys 6. Check WhatsApp for deadlines in messages that could not be decrypted.
+
 - **No QR:** A saved `auth_info/` session reconnects without a QR. If WhatsApp logged it out, stop Node, remove that folder, then restart and relink.
 - **No assignments:** Verify the exact sub-group JID, the Gemini key, and that messages contain an identifiable deadline. The console prints Gemini processing errors. Gemini can misread ambiguous dates; review each item before adding it.
 - **iPhone cannot connect:** Keep Node running, verify both devices are on the same Wi-Fi, use the PC's current IPv4 address, and allow private-network firewall access. Some guest networks isolate devices.

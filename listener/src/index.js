@@ -64,6 +64,8 @@ async function connect() {
     version,
     logger: pino({ level: 'silent' }),
     markOnlineOnConnect: false,
+    // Baileys 6 can crash on a rejected phone resend request during catch-up.
+    maxMsgRetryCount: 0,
     syncFullHistory: true
   });
   sock.ev.on('creds.update', saveCreds);
