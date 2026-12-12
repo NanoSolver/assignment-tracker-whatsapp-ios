@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { tracker } from '../src/tracker.js';
+import { AssignmentStore } from '../src/store.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+test('preview is local, revisions are scoped to confirmed teachers, repeat import is idempotent',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tracker-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'data.json');
+  const store=new AssignmentStore(file);
+  const calls=[];
+  const tracking=tracker(store,'class',async (text,at,matches)=>{
+    calls.push({text,at,matches});
+    return {title:'Lab',course:'Physics',dueDateISO:at,notes:'',replacesId:matches[0]?.id || store.list()[0]?.id};
+  },'Asia/Kolkata');
+  const raw='[12/12/26, 9:15:00 AM] Ada: Lab due Friday\nBring notes\n[13/12/26, 12:00:00 PM] Ada: Extended to Saturday\n[13/12/26, 1:00:00 PM] Sam: Extended to Sunday';
+  const run=confirm=>tracking.importChat('class',raw,'DMY','2026-12-01',confirm);
+  assert.equal(run(false),3);
+  assert.equal(calls.length,0);
+  tracking.teacher('class|export:Ada','Ada');
+  run(true);
+  await tracking.idle();
+  run(true);
+  await tracking.idle();
+  assert.equal(calls.length,3);
+  assert.equal(calls[0].at,'2026-12-12T03:45:00.000Z');
+  assert.match(calls[0].text,/Bring notes/);
+  assert.equal(calls[2].matches.length,0);
+  const saved=new AssignmentStore(file).list();
+  assert.equal(saved.length,2);
+  assert.equal(saved[0].history.length,2);
+  assert.equal(saved[0].dueDateISO,'2026-12-13T06:30:00.000Z');
+  tracking.select([]);
+  assert.throws(()=>run(true));
+  tracking.receive([{key:{remoteJid:'class',id:'hidden',participant:'s'},messageTimestamp:1700000000,message:{conversation:'hidden'}}]);
+  await tracking.idle();
+  assert.equal(calls.length,3);
+});

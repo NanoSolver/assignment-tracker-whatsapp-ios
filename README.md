@@ -32,6 +32,16 @@ The listener binds HTTP to `0.0.0.0:3000`. On the PC, `http://localhost:3000/ass
 
 The store is `listener/assignments.json`; processed message IDs and detected assignments persist across restarts. The WhatsApp session and `.env` contain credentials and are ignored by Git. Messages are sent to Gemini only after the exact target-group filter. Text and captions are supported; attachments themselves are not analyzed.
 
+## Chat map and earlier deadlines
+
+Open [Chat map](http://127.0.0.1:3000/map) on the listener PC (adjust the port if needed). Search for a group under its community, check it and save. The first selection starts from `TARGET_GROUP_JID`. Saved selections in `assignments.json` take precedence afterward. Only groups are listed. Unchecking stops future analysis and hides their rows without deleting local records. Settings are loopback-only. The assignments API itself is still unauthenticated and intended for a trusted private network.
+
+The listener processes history batches WhatsApp supplies and live or catch-up upserts. Linking does not guarantee a complete archive. To read older work, export that group without media in WhatsApp, extract the text file, choose the matching group and date order, and preview. Numeric D/M/Y and M/D/Y timestamps use `TIME_ZONE`. The start filter uses midnight UTC. Check the count and sender list before choosing **Analyze messages**. Preview stores sender labels locally. Analysis can cost one provider request per new text or caption and includes relevant prior deadlines. Reimporting the identical export skips processed rows. Live messages and exports lack shared IDs, so overlapping sources may duplicate items.
+
+Under **Confirm teachers**, save a distinct label for each known teacher before analyzing history. Live senders appear after their first message. Match their label to the corresponding export name only after checking identity. Export display names are not authenticated. Unconfirmed posts can create deadlines but cannot revise existing ones. Labeling a sender later does not replay processed messages. Matching uses up to 20 recent prior assignments from that teacher and group, or a quoted assignment. Ambiguous changes and out-of-order batches may need manual review.
+
+Tap **Sync** and expand an announcement to review dates and source text. Approve changes to update saved items on that iPhone. If an item was deleted or its local identifier is unavailable, the app creates a replacement.
+
 ## 2. Build and install the iOS app
 
 1. On Windows, set up **WSL 2** and follow [xtool's Linux/Windows installation guide](https://github.com/xtool-org/xtool/blob/main/Documentation/xtool.docc/Installation-Linux.md). Install Swift and xtool **inside WSL**, complete `xtool setup`, and configure iPhone USB passthrough with `usbipd-win` as the guide describes. On Linux, follow the same guide without WSL. This package targets iOS 17 or newer.
@@ -39,7 +49,7 @@ The store is `listener/assignments.json`; processed message IDs and detected ass
 3. In the WSL or Linux shell, go to this project's `ios-app` directory and run `xtool dev run --usb`. For this Windows workspace the path is `cd "/mnt/c/Users/parik/OneDrive/Documents/ChatGPT/assignment listener/ios-app"`. xtool builds, signs, and installs the app. If prompted, enable **Developer Mode** on the iPhone and rerun the command; trust the developer profile in **Settings → General → VPN & Device Management** if iOS asks.
 4. Open **Assignment Sync** on the iPhone. Enter `http://<PC-IP>:3000`, tap **Sync**, and review the course, title, due date, and notes. Tap **Add to Calendar & Reminders** per item or **Add All**. Grant full Calendar and Reminders access when prompted.
 
-Calendar events are one-hour blocks ending at the due time, with an alarm 24 hours before the due time. Reminders get the same due date and time. Both include the original WhatsApp text. The app stores local EventKit identifiers after each successful save, then calls `POST /assignments/:id/synced`; if the HTTP acknowledgment fails, **Finish Sync** retries it without adding another item.
+Calendar events are one-hour blocks ending at the due time, with an alarm 24 hours before the due time. Reminders get the same due date and time. Both include WhatsApp text. The app stores local EventKit identifiers and revisions after each successful save, then calls `POST /assignments/:id/synced`. Retry a failed acknowledgment with **Update Calendar & Reminders**. If the server returns 409, refresh to review a newer deadline.
 
 ## API
 

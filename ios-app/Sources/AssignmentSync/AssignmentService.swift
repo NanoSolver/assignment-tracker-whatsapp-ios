@@ -42,12 +42,13 @@ struct AssignmentService {
         return try JSONDecoder().decode([Assignment].self, from: data)
     }
 
-    func markSynced(_ id: String) async throws {
+    func markSynced(_ id: String, revision: String) async throws {
         let url = baseURL.appendingPathComponent("assignments")
             .appendingPathComponent(id)
             .appendingPathComponent("synced")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
+        request.setValue(revision, forHTTPHeaderField: "X-Assignment-Revision")
         request.timeoutInterval = 15
         let (_, response) = try await URLSession.shared.data(for: request)
         try check(response)

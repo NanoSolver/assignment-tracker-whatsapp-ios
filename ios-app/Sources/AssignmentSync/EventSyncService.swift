@@ -5,13 +5,18 @@ import Foundation
 final class EventSyncService {
     private let store = EKEventStore()
 
-    func saveEvent(_ assignment: Assignment) async throws -> String {
+    func saveEvent(_ assignment: Assignment, existing: String?) async throws -> String {
         guard let dueDate = assignment.dueDate else { throw SyncError.invalidDate }
         let allowed = try await store.requestFullAccessToEvents()
         guard allowed else { throw PermissionError.calendar }
         guard let calendar = store.defaultCalendarForNewEvents else { throw SyncError.missingCalendar }
-        let event = EKEvent(eventStore: store)
-        event.calendar = calendar
+        let event = existing.flatMap { store.event(withIdentifier: $0) } ?? EKEvent(eventStore: store)
+        if event.calendar == nil { event.calendar = calendar }
+        if let previousDue = event.endDate {
+            for alarm in event.alarms ?? [] where alarm.absoluteDate == previousDue.addingTimeInterval(-86400) {
+                event.removeAlarm(alarm)
+            }
+        }
         event.title = "\(assignment.course): \(assignment.title)"
         event.startDate = dueDate.addingTimeInterval(-3600)
         event.endDate = dueDate
@@ -21,13 +26,13 @@ final class EventSyncService {
         return event.eventIdentifier
     }
 
-    func saveReminder(_ assignment: Assignment) async throws -> String {
+    func saveReminder(_ assignment: Assignment, existing: String?) async throws -> String {
         guard let dueDate = assignment.dueDate else { throw SyncError.invalidDate }
         let allowed = try await store.requestFullAccessToReminders()
         guard allowed else { throw PermissionError.reminders }
         guard let calendar = store.defaultCalendarForNewReminders() else { throw SyncError.missingReminderList }
-        let reminder = EKReminder(eventStore: store)
-        reminder.calendar = calendar
+        let reminder = existing.flatMap { store.calendarItem(withIdentifier: $0) as? EKReminder } ?? EKReminder(eventStore: store)
+        if reminder.calendar == nil { reminder.calendar = calendar }
         reminder.title = "\(assignment.course): \(assignment.title)"
         reminder.notes = "\(assignment.notes)\n\nOriginal WhatsApp message:\n\(assignment.originalMessage)"
         var components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: dueDate)

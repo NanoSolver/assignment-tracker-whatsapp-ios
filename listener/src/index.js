@@ -7,7 +7,7 @@ import makeWASocket, { DisconnectReason, fetchLatestWaWebVersion, useMultiFileAu
 import { AssignmentStore } from './store.js';
 import { createApp } from './api.js';
 import { createExtractor } from './extract.js';
-import { extractText, timestampISO } from './messages.js';
+import { tracker } from './tracker.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const targetJid = process.env.TARGET_GROUP_JID?.trim() || '';
@@ -24,36 +24,9 @@ try { new Intl.DateTimeFormat('en-US', { timeZone }); } catch { throw new Error(
 const store = new AssignmentStore(path.join(root, 'assignments.json'));
 const model = process.env.OPENROUTER_MODEL?.trim() || undefined;
 const extract = apiKey ? createExtractor(apiKey, timeZone, provider, fetch, model) : null;
-const app = createApp(store);
+const tracking = tracker(store, targetJid, extract, timeZone);
+const app = createApp(store, tracking);
 app.listen(port, '0.0.0.0', () => console.log(`HTTP server listening on 0.0.0.0:${port}`));
-
-let queue = Promise.resolve();
-const pending = new Set();
-function enqueue(message) {
-  if (!targetJid || message?.key?.remoteJid !== targetJid) return;
-  const id = message.key.id;
-  if (!id || store.hasProcessed(id) || pending.has(id)) return;
-  const text = extractText(message.message);
-  const sentAt = timestampISO(message.messageTimestamp);
-  if (!text || !sentAt) return;
-  pending.add(id);
-  queue = queue.then(async () => {
-    if (store.hasProcessed(id)) return;
-    try {
-      const details = await extract(text, sentAt);
-      store.recordProcessed(id, details ? {
-        id,
-        ...details,
-        messageTimestamp: sentAt,
-        originalMessage: text,
-        groupJid: targetJid
-      } : null);
-      if (details) console.log(`Assignment: ${details.course} — ${details.title} (${details.dueDateISO})`);
-    } catch (error) {
-      console.error(`Could not process message ${id}; it can be retried on a later upsert:`, error);
-    }
-  }).finally(() => pending.delete(id));
-}
 
 let reconnectTimer;
 async function connect() {
@@ -69,9 +42,10 @@ async function connect() {
     syncFullHistory: true
   });
   sock.ev.on('creds.update', saveCreds);
+  sock.ev.on('messaging-history.set', ({ messages }) => tracking.receive(messages));
   sock.ev.on('messages.upsert', ({ messages, type }) => {
     if (type !== 'notify' && type !== 'append') return;
-    for (const message of messages) enqueue(message);
+    tracking.receive(messages);
   });
   sock.ev.on('connection.update', ({ connection, qr, lastDisconnect }) => {
     if (qr) {
@@ -80,8 +54,11 @@ async function connect() {
     }
     if (connection === 'open') {
       console.log('WhatsApp linked and connected.');
-      if (!targetJid) {
+      {
         sock.groupFetchAllParticipating().then(groups => {
+          tracking.groups.clear();
+          for (const g of Object.values(groups)) tracking.groups.set(g.id, { id:g.id, name:g.subject || g.id, parent:groups[g.linkedParent]?.subject || g.linkedParent });
+          if (targetJid) return;
           console.log('Set TARGET_GROUP_JID to the exact JID of your class sub-group, then restart:');
           for (const group of Object.values(groups).sort((a, b) => a.subject.localeCompare(b.subject))) {
             console.log(`${group.subject} — ${group.id}${group.linkedParent ? ` (Community sub-group of ${group.linkedParent})` : ''}`);

@@ -62,6 +62,19 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(assignment.course).font(.caption.weight(.semibold)).foregroundStyle(.tint)
             Text(assignment.title).font(.headline)
+            if let chat = assignment.chat { Text(chat).font(.caption) }
+            if let changes = assignment.history, let first = changes.first {
+                Text(assignment.teacher.map { "Teacher · \($0)" } ?? "Unconfirmed sender · \(first.by)")
+                DisclosureGroup(changes.count > 1 ? "Deadline history" : "Original announcement") {
+                    ForEach(changes) { change in
+                        VStack(alignment: .leading) {
+                            Text("\(change.by) · \(change.local(change.at))").font(.caption)
+                            Text("Due \(change.local(change.due))").bold()
+                            Text(change.text).font(.footnote)
+                        }
+                    }
+                }
+            }
             if let due = assignment.dueDate {
                 Label(due.formatted(date: .abbreviated, time: .shortened), systemImage: "clock")
                     .font(.subheadline)
@@ -75,7 +88,7 @@ struct ContentView: View {
             if assignment.synced {
                 Label("Synced", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             } else {
-                Button(savedItems[assignment.id]?.complete == true ? "Finish Sync" : "Add to Calendar & Reminders") {
+                Button(savedItems[assignment.id]?.complete == true ? "Update Calendar & Reminders" : "Add to Calendar & Reminders") {
                     Task { await add(assignment) }
                 }
                 .disabled(working || assignment.dueDate == nil)
@@ -134,17 +147,20 @@ struct ContentView: View {
 
     private func addAndAcknowledge(_ assignment: Assignment) async throws {
         var saved = savedItems[assignment.id] ?? SavedItems()
-        if saved.eventID == nil {
-            saved.eventID = try await eventSync.saveEvent(assignment)
+        let revision = assignment.history?.last?.id ?? assignment.messageTimestamp
+        if saved.eventID == nil || saved.eventRevision != revision {
+            saved.eventID = try await eventSync.saveEvent(assignment, existing: saved.eventID)
+            saved.eventRevision = revision
             savedItems[assignment.id] = saved
             persistSavedItems()
         }
-        if saved.reminderID == nil {
-            saved.reminderID = try await eventSync.saveReminder(assignment)
+        if saved.reminderID == nil || saved.reminderRevision != revision {
+            saved.reminderID = try await eventSync.saveReminder(assignment, existing: saved.reminderID)
+            saved.reminderRevision = revision
             savedItems[assignment.id] = saved
             persistSavedItems()
         }
-        try await AssignmentService(address: listenerURL).markSynced(assignment.id)
+        try await AssignmentService(address: listenerURL).markSynced(assignment.id, revision: revision)
     }
 
     private func loadSavedItems() {

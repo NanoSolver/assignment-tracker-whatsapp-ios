@@ -20,7 +20,7 @@ export class AssignmentStore {
 
   recordProcessed(id, assignment = null) {
     this.state.processedIds[id] = new Date().toISOString();
-    if (assignment) this.state.assignments[id] = { ...assignment, synced: false };
+    if (assignment) this.state.assignments[assignment.id] = { ...assignment, synced: false };
     this.save();
   }
 

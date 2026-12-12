@@ -1,11 +1,33 @@
 import express from 'express';
 
-export function createApp(store) {
+export function createApp(store, tracking) {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '16kb' }));
-  app.get('/assignments', (_req, res) => res.json(store.list()));
+  if (tracking) {
+    app.use('/map', (req,res,next) => {
+      if (!['127.0.0.1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+          || req.hostname !== '127.0.0.1' || (req.method !== 'GET' && (!req.is('application/json') || req.headers.origin !== 'http://' + req.headers.host))) return res.sendStatus(403);
+      res.set('Cache-Control','no-store').set('X-Frame-Options','DENY');
+      next();
+    }, express.json({limit:'12mb'}));
+    app.get('/map', (_req,res) => res.sendFile('map.html',{root:import.meta.dirname}));
+    app.get('/map/status', (_req,res) => res.json(tracking.status()));
+    app.post('/map/:action',(req,res) => {
+      try {
+        const {ids,key,value,group,raw,order,start,confirm} = req.body;
+        if (req.params.action === 'select') tracking.select(ids);
+        else if (req.params.action === 'teacher') tracking.teacher(key,value);
+        else if (req.params.action === 'import') return res.json({count:tracking.importChat(group,raw,order,start,confirm)});
+        else return res.sendStatus(404);
+        res.json(tracking.status());
+      } catch(error) { res.status(400).json({error:error.message}); }
+    });
+  }
+  app.get('/assignments', (_req, res) => res.json(store.list().filter(a => !tracking || tracking.enabled(a.groupJid))));
   app.post('/assignments/:id/synced', (req, res) => {
+    const current = store.state.assignments[req.params.id];
+    const revision = req.get('X-Assignment-Revision');
+    if (current && revision && revision !== (current.history?.at(-1)?.id ?? current.messageTimestamp)) return res.sendStatus(409);
     if (!store.markSynced(req.params.id)) return res.status(404).json({ error: 'Assignment not found' });
     return res.json({ id: req.params.id, synced: true });
   });

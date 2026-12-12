@@ -1,5 +1,14 @@
 import Foundation
 
+struct DeadlineChange: Codable, Identifiable {
+    let id, at, by, due, text: String
+    func local(_ value: String) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: value)?.formatted() ?? value
+    }
+}
+
 struct Assignment: Codable, Identifiable {
     let id: String
     let title: String
@@ -10,6 +19,9 @@ struct Assignment: Codable, Identifiable {
     let originalMessage: String
     let groupJid: String
     let synced: Bool
+    let chat: String?
+    let teacher: String?
+    let history: [DeadlineChange]?
 
     var dueDate: Date? {
         let fractional = ISO8601DateFormatter()
@@ -22,6 +34,8 @@ struct Assignment: Codable, Identifiable {
 }
 
 struct SavedItems: Codable {
+    var eventRevision: String?
+    var reminderRevision: String?
     var eventID: String? = nil
     var reminderID: String? = nil
 
