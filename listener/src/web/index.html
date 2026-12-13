@@ -2,7 +2,7 @@
 <meta name="theme-color" content="#10254a"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon.png">
 <title>Assignment Sync</title>
 <style>
-*{box-sizing:border-box}body{margin:auto;padding:24px 18px 80px;background:#f3f6fc;color:#10254a;max-width:680px;font:16px/1.5 system-ui}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:auto;padding:24px 18px 80px;background:#f3f6fc;color:#10254a;max-width:680px;font:16px/1.5 system-ui}
 header,article,section{border-radius:22px;padding:20px;background:white;margin:12px 0}
 header{background:#10254a;color:white}h1,h2,p{margin:4px 0 12px}h1{font-size:28px}h2{font-size:20px}small{color:#ffad78;font-weight:700;letter-spacing:1px}
 button,input,a{display:inline-block;min-height:44px;margin:5px 0;padding:12px 14px;font:inherit;border:0;border-radius:12px}
@@ -13,8 +13,8 @@ button,a{font-weight:650;background:#e4eaf6;color:#10254a;cursor:pointer;text-de
 <p role="status" id="notice"></p>
 <form hidden id="login"><label>Private access token<input type="password" id="token" required autocomplete="current-password"></label><button class="primary">Sign in</button></form>
 <main hidden id="dashboard"><section id="pair" hidden><h2>Link WhatsApp</h2>Open this page on a second screen. Scan with WhatsApp → Linked devices → Link a device.<br><img id="qr" alt="WhatsApp pairing code"></section>
-<a href="/map">Choose groups</a> <button id="refresh">Refresh</button>
-<section><h2>Deadline alerts</h2><p id="hint">On iPhone, use Safari → Share → Add to Home Screen. Open the new icon, sign in and enable alerts.</p>
+<a id="groups" href="/map">Choose groups</a> <button id="refresh">Refresh</button>
+<section id="alerts"><h2>Deadline alerts</h2><p id="hint">On iPhone, use Safari → Share → Add to Home Screen. Open the new icon, sign in and enable alerts.</p>
 <button class="primary" id="enable">Enable alerts</button> <button id="disable">Turn off</button></section>
 <h2>Assignments</h2><div id="items"></div><button id="logout">Sign out</button></main>
 <script src="/home.js"></script></html>

@@ -11,10 +11,13 @@ async function api(url,body){
   if(!r.ok)throw Error('Listener returned '+r.status+'. Please retry.');
   if(r.status!==204)return r.json();
 }
-function show(e){el('notice').textContent=e.message}
+function show(e){el('notice').textContent=e instanceof TypeError?'Cannot reach the listener. Check the PC and your network, then refresh.':e.message}
 function element(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
 async function refresh(){
   const state=await api('/connection');
+  el('groups').hidden=!!state.local && !state.canManage;
+  el('alerts').hidden=el('logout').hidden=!!state.local;
+  document.querySelector('header small').textContent=state.local?'PC LISTENER':'PRIVATE LISTENER';
   key=state.key;
   el('login').hidden=true;el('dashboard').hidden=false;
   el('state').textContent=state.connected?'WhatsApp connected':state.canPair?'Waiting for pairing':'Reconnecting to WhatsApp…';
@@ -40,7 +43,7 @@ el('login').onsubmit=async e=>{
   e.preventDefault();
   try {await api('/session',{token:el('token').value.trim()}); el('token').value='';el('notice').textContent='';await refresh()}catch(e){show(e)}
 };
-if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(show);
+if(location.protocol==='https:' && 'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(show);
 async function changePush(enable){
   if(!('PushManager' in window) || !('serviceWorker' in navigator))throw Error('Open the Home Screen app to use alerts.');
   if(enable && await Notification.requestPermission()!=='granted')throw Error('Allow notifications in Settings to continue.');

@@ -1,13 +1,22 @@
 import express from 'express';
+import path from 'node:path';
+
+const localAdmin = req => ['127.0.0.1','::ffff:127.0.0.1','::1'].includes(req.socket.remoteAddress)
+  && ['127.0.0.1','localhost','[::1]'].includes(req.hostname);
 
 export function createApp(store, tracking, cloud) {
   const app = express();
   app.disable('x-powered-by');
-  cloud?.mount(app);
+  if (cloud) cloud.mount(app);
+  else {
+    app.use(express.static(path.join(import.meta.dirname,'web'), { cacheControl:false, setHeaders:res=>res.set('Cache-Control','no-store') }));
+    app.get('/connection',(req,res)=>res.set('Cache-Control','no-store').json({
+      local:true, canManage:localAdmin(req), connected:app.locals.connected === true
+    }));
+  }
   if (tracking) {
     app.use('/map', (req,res,next) => {
-      if (!cloud && (!['127.0.0.1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
-          || req.hostname !== '127.0.0.1' || (req.method !== 'GET' && (!req.is('application/json') || req.headers.origin !== 'http://' + req.headers.host)))) return res.sendStatus(403);
+      if (!cloud && (!localAdmin(req) || (req.method !== 'GET' && (!req.is('application/json') || req.headers.origin !== 'http://' + req.headers.host)))) return res.sendStatus(403);
       res.set('Cache-Control','no-store').set('X-Frame-Options','DENY');
       next();
     }, express.json({limit:'12mb'}));

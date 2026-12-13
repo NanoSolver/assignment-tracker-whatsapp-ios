@@ -62,6 +62,7 @@ async function connect() {
       qrcode.generate(qr, { small: true });
     }
     if (connection === 'open') {
+      app.locals.connected = true;
       if (cloud) Object.assign(cloud.link,{connected:true,qr:null});
       console.log('WhatsApp linked and connected.');
       {
@@ -77,6 +78,7 @@ async function connect() {
       }
     }
     if (connection === 'close') {
+      app.locals.connected = false;
       if (cloud) Object.assign(cloud.link,{connected:false,qr:null});
       const code = lastDisconnect?.error?.output?.statusCode;
       console.warn('WhatsApp connection closed:', code ?? 'no status code', lastDisconnect?.error?.message ?? 'no error message');
