@@ -1,0 +1,7 @@
+# Overlay for a new Tailscale-only host. Keep the dashboard off public interfaces.
+services:
+  listener:
+    ports:
+      - "127.0.0.1:3000:3000"
+  https:
+    profiles: ["public-caddy"]

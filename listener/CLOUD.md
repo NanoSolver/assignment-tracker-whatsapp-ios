@@ -2,7 +2,16 @@
 
 Run one isolated instance per owner. The listener stays connected to WhatsApp when your laptop sleeps. Use the web dashboard on iPhone for group selection, deadlines and Web Push. The optional native client handles Calendar and Reminders. No App Store submission is involved.
 
-## Host
+## Private hosting without a purchased domain
+
+Use a fresh Linux VM with persistent disk and Docker Compose. For Oracle Cloud, select only Always Free eligible resources in your home region, check the cost estimate, and stay within the free allocation. Capacity is limited and idle VMs may be reclaimed. AI usage is separate.
+
+1. Install [Tailscale](https://tailscale.com/download) on the server, iPhone and laptop using the same private network. Enable MagicDNS and HTTPS certificates. Pick a neutral machine name because certificate names are public. Keep inbound ports 80, 443 and 3000 closed to the internet.
+2. Follow steps 1–3 below to create a private cloud.env. Leave LISTENER_DOMAIN alone. The helper uses the server's Tailscale DNS name.
+3. Instead of step 4, run `sh private-up.sh` from the listener directory on the VM with permission to run Docker and Tailscale Serve. Authorize HTTPS if prompted. This starts only the listener, binds its port to loopback and uses private [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve). Do not enable Funnel or start the default public Caddy stack.
+4. Continue at step 5 with the printed HTTPS address. Keep Tailscale connected to view the dashboard. For updates rerun the helper. To stop, use `tailscale serve --https=443 off` and `docker compose --env-file cloud.env -f compose.yaml -f compose.private.yaml stop listener`.
+
+## Public HTTPS host with your own domain
 
 Use a trusted always-on Linux server with Docker Compose, persistent disk, a DNS name pointing to it and TCP 80/443 reachable. A static site, sleeping function or temporary filesystem cannot run this listener reliably. The supplied Compose setup reserves ports 80 and 443 for Caddy. Never publish Node's port 3000 directly. The default PC mode has no authentication.
 
