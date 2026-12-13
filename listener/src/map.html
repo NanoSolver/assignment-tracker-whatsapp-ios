@@ -1,58 +1,12 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chat map · Assignment Sync</title>
 <style>
 body{margin:40px auto;padding:0 20px;max-width:820px;background:#f5f6f3;color:#18342c;font:16px/1.5 system-ui}section{padding:24px;border:1px solid #dce3df;border-radius:18px;margin:18px 0;background:white}h1,h2{margin:0 0 8px;letter-spacing:-.04em}h1{font-size:38px}p,small{color:#49645c}button,input,select{font:inherit;padding:9px;border:1px solid #c4d4cb;border-radius:8px;max-width:100%;margin:4px 0}button{cursor:pointer;background:#12644c;color:white;padding:9px 16px}button:disabled{opacity:.45}label{display:block;padding:6px 0}input[type=checkbox]{accent-color:#12644c;margin-right:12px}#groups{max-height:330px;overflow:auto;margin:10px 0}#groups label{border-left:2px solid #b6cdc1;margin-left:9px;padding-left:16px}#status{float:right}#people div{border-bottom:1px solid #eee;padding:8px 0}summary{cursor:pointer}small{display:block;overflow-wrap:anywhere}</style>
-<small>ASSIGNMENT SYNC / LOCAL SETTINGS</small><span id="status"></span><h1>Chat map</h1>
-<section><h2>Choose groups</h2>Only checked groups send text and captions to your configured AI provider. Unchecking hides their assignments and stops new processing. Saved history stays on this PC.
+<small>ASSIGNMENT SYNC / <a href="/">LISTENER</a></small><span id="status"></span><h1>Chat map</h1>
+<section><h2>Choose groups</h2>Only checked groups send text and captions to your configured AI provider. Unchecking hides their assignments and stops new processing. Saved history stays on this listener.
 <br><input id="search" type="search" placeholder="Find a class or community"><div id="groups"></div><button id="save">Save groups</button> <span id="saved"></span></section>
-<section><h2>Earlier messages</h2><p>Export a WhatsApp chat without media, unzip it and select its .txt file. Match the file to the correct group. Preview reads it locally and lists senders below.</p>
+<section><h2>Earlier messages</h2><p>Export a WhatsApp chat without media, unzip it and select its .txt file. Match the file to the correct group. Preview sends the file to your listener and lists senders below.</p>
 <form id="form"><select id="group" required></select> <input type="file" id="file" accept=".txt" required>
 <label>Dates <select id="order"><option value="DMY">Day / month / year</option><option value="MDY">Month / day / year</option></select> From (UTC) <input id="start" type="date" required></label>
 <button>Preview</button> <button id="send" type="button" disabled>Analyze messages</button></form><p id="preview"></p></section>
 <section><h2>Confirm teachers</h2><p>Use a unique name for each teacher. Match an export name to a WhatsApp sender only if you know they are the same person. Only confirmed teachers can revise their own deadlines. Export names alone cannot prove identity.</p><button id="reload">Refresh senders</button><div id="people"></div></section>
-<script>
-const el=id=>document.getElementById(id), node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
-let data, draft, batch;
-async function api(action='status',body){
- const r=await fetch('/map/'+action,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
- if(!r.headers.get('content-type')?.includes('json'))throw Error('Request failed. Check file size and listener.');
- const x=await r.json();if(!r.ok)throw Error(x.error);return x;
-}
-window.onunhandledrejection=e=>alert(e.reason.message);
-function groups(){
- const list=el('groups');list.replaceChildren();
- const matches=data.groups.filter(g=>[g.name,g.parent,g.id].join(' ').toLowerCase().includes(el('search').value.toLowerCase()));
- for(const parent of [...new Set(matches.map(g=>g.parent||'Groups'))].sort()){
- list.append(node('strong',parent));
- for(const g of matches.filter(g=>(g.parent||'Groups')===parent)){
- const l=node('label',''), c=node('input','');c.type='checkbox';c.checked=draft.has(g.id);
- c.onchange=()=>{if(c.checked)draft.add(g.id);else draft.delete(g.id);el('saved').textContent='Unsaved changes'};
- l.append(c,g.name,node('small',g.id));list.append(l);
- }}
- if(!matches.length)list.append('No matches. If WhatsApp just connected, refresh this page.');
-}
-function people(){
- const p=el('people');p.replaceChildren();
- for(const [key,name] of Object.entries(data.senders)){
- const id=key.split('|')[0];if(!data.selected.includes(id))continue;
- const row=node('div',''), input=node('input',''), b=node('button','Save');
- input.placeholder='Teacher name or blank';input.value=data.teachers[key]||'';
- b.onclick=async()=>{data=await api('teacher',{key,value:input.value});b.textContent='Saved'};
- input.oninput=()=>b.textContent='Save';
- row.append(node('strong',name),node('small',(data.groups.find(g=>g.id===id)?.name||id)+' · '+key.slice(id.length+1)),input,' ',b);p.append(row);
- }
- if(!p.children.length)p.append('Senders appear after a message arrives or you preview an export.');
-}
-function render(){
- draft=new Set(data.selected);groups();people();el('group').replaceChildren(...data.selected.map(id=>new Option(data.groups.find(g=>g.id===id)?.name||id,id)));el('send').disabled=true;
-}
-el('search').oninput=groups;
-el('save').onclick=async()=>{data=await api('select',{ids:[...draft]});render();el('saved').textContent='Saved '+draft.size+' groups'};
-el('reload').onclick=async()=>{data=await api();people()};
-el('start').value=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
-el('form').onchange=()=>el('send').disabled=true;
-el('form').onsubmit=async e=>{e.preventDefault();batch={group:el('group').value,order:el('order').value,start:el('start').value,raw:await el('file').files[0].text()};
- const {count}=await api('import',batch);el('preview').textContent=count+' messages before deduplication. Confirm teachers below first. Analysis sends selected messages to your AI provider and may incur charges.';data=await api();people();el('send').disabled=false};
-el('send').onclick=async()=>{el('send').disabled=true;await api('import',{...batch,confirm:true});el('preview').textContent='Queued. Sync on iPhone when processing finishes.'};
-async function refresh(){const x=await api();if(!data){data=x;render()}el('status').textContent=x.pending+' pending · '+x.failed+' failed'}
-refresh();setInterval(refresh,5000);
-</script></html>
+<script src="/map/script.js"></script></html>

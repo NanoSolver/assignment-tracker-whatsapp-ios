@@ -1,5 +1,7 @@
 listener/node_modules/
 listener/.env
+listener/cloud.env
+listener/assignments.json.tmp
 listener/auth_info/
 listener/assignments.json
 ios-app/.build/

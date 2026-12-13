@@ -1,16 +1,18 @@
 import express from 'express';
 
-export function createApp(store, tracking) {
+export function createApp(store, tracking, cloud) {
   const app = express();
   app.disable('x-powered-by');
+  cloud?.mount(app);
   if (tracking) {
     app.use('/map', (req,res,next) => {
-      if (!['127.0.0.1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
-          || req.hostname !== '127.0.0.1' || (req.method !== 'GET' && (!req.is('application/json') || req.headers.origin !== 'http://' + req.headers.host))) return res.sendStatus(403);
+      if (!cloud && (!['127.0.0.1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+          || req.hostname !== '127.0.0.1' || (req.method !== 'GET' && (!req.is('application/json') || req.headers.origin !== 'http://' + req.headers.host)))) return res.sendStatus(403);
       res.set('Cache-Control','no-store').set('X-Frame-Options','DENY');
       next();
     }, express.json({limit:'12mb'}));
     app.get('/map', (_req,res) => res.sendFile('map.html',{root:import.meta.dirname}));
+    app.get('/map/script.js', (_req,res) => res.sendFile('map.js',{root:import.meta.dirname}));
     app.get('/map/status', (_req,res) => res.json(tracking.status()));
     app.post('/map/:action',(req,res) => {
       try {

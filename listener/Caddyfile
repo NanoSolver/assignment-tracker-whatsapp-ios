@@ -1,0 +1,3 @@
+{$LISTENER_DOMAIN} {
+    reverse_proxy listener:3000
+}

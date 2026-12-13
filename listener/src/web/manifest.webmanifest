@@ -1,0 +1,21 @@
+{
+  "name": "Assignment Sync",
+  "short_name": "Assignments",
+  "id": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#10254a",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/large.png",
+      "sizes": "1024x1024",
+      "type": "image/png"
+    }
+  ]
+}

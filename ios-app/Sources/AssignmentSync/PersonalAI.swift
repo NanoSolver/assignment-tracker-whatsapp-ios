@@ -20,14 +20,14 @@ enum PersonalAI {
         }
     }
 
-    private static var query: [String: Any] {
+    private static func query(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: Bundle.main.bundleIdentifier ?? "AssignmentSync",
-         kSecAttrAccount as String: "openrouter"]
+         kSecAttrAccount as String: account]
     }
 
-    static func read() throws -> String? {
-        var q = query
+    static func read(account: String = "openrouter") throws -> String? {
+        var q = query(account)
         q[kSecReturnData as String] = true
         var item: CFTypeRef?
         let status = SecItemCopyMatching(q as CFDictionary, &item)
@@ -37,7 +37,8 @@ enum PersonalAI {
         return value
     }
 
-    static func save(_ key: String?) throws {
+    static func save(_ key: String?, account: String = "openrouter") throws {
+        let query = query(account)
         guard let key else {
             let status = SecItemDelete(query as CFDictionary)
             guard status == errSecSuccess || status == errSecItemNotFound else { throw Problem.storage }

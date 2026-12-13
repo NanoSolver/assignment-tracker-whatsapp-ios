@@ -25,7 +25,7 @@ export function parseExport(raw, order, zone) {
   return rows.filter(r => r.text.trim() && !/^(?:<.*(?:omitted|attached).*?>|.* omitted)$/i.test(r.text.trim()));
 }
 
-export function tracker(store, initial, extract, zone) {
+export function tracker(store, initial, extract, zone, notify) {
   const state = store.state;
   state.selected ??= initial ? [initial] : [];
   state.teachers ??= {};
@@ -64,6 +64,9 @@ export function tracker(store, initial, extract, zone) {
         notes:old && latest !== entry ? old.notes : details.notes
       };
       store.recordProcessed(uid, assignment);
+      if (notify && latest === entry && Date.parse(assignment.dueDateISO) > Date.now()) {
+        void notify(!!old).catch(() => console.warn('Alert delivery failed'));
+      }
     }).catch(error => { failed++; console.warn('Extraction failed:', error.name, error.message.match(/failed \(\d+\)/)?.[0] || 'check provider'); })
       .finally(() => pending.delete(uid));
   }

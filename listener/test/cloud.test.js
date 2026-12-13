@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import {randomBytes} from 'node:crypto';
+import {cloudConfig,privateListener} from '../src/cloud.js';
+import {createApp} from '../src/api.js';
+import {AssignmentStore} from '../src/store.js';
+import {tracker} from '../src/tracker.js';
+
+test('private instance requires owner login and sends generic updates only for selected groups', async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'private-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const token=randomBytes(32).toString('base64url');
+  const origin='https://test.example';
+  const config=cloudConfig({CLOUD_ORIGIN:origin,CLOUD_TOKEN:token,CLOUD_DATA:root});
+  assert.throws(()=>cloudConfig({CLOUD_DATA:root}));
+  const store=new AssignmentStore(path.join(root,'assignments.json'));
+  const sent=[];
+  const cloud=privateListener(config,store,async (sub,data)=>sent.push(JSON.parse(data)));
+  cloud.link.qr='fake-pairing';
+  const tracking=tracker(store,'',async()=>({course:'Science',title:'Lab report',notes:'',dueDateISO:'2099-05-05T12:00:00Z'}),'Asia/Kolkata',cloud.notify);
+  tracking.groups.set('group@g.us',{id:'group@g.us',name:'Class'});
+  const app=createApp(store,tracking,cloud);
+  const server=app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  t.after(()=>server.close());
+  const request=(url,body,headers={})=>new Promise((resolve,reject)=>{
+    const req=http.request({host:'127.0.0.1',port:server.address().port,path:url,method:body?'POST':'GET',
+      headers:{host:'test.example',origin,'content-type':'application/json',...headers}},res=>{
+        let data='';res.on('data',c=>data+=c);res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,data}));
+      });
+    req.on('error',reject);req.end(body?JSON.stringify(body):undefined);
+  });
+  for(const url of ['/assignments','/map','/map/status','/connection','/pair.png'])assert.equal((await request(url)).status,401);
+  assert.equal((await request('/session',{token:'wrong'})).status,401);
+  const auth=await request('/session',{token});
+  assert.equal(auth.status,204);
+  assert.match(auth.headers['set-cookie'][0],/HttpOnly; Secure; SameSite=Strict/);
+  const owner={cookie:auth.headers['set-cookie'][0].split(';')[0]};
+  assert.equal((await request('/pair.png',null,owner)).headers['content-type'],'image/png');
+  assert.equal((await request('/map/select',{ids:[]},{...owner,origin:'https://other.example'})).status,403);
+  assert.equal((await request('/map/select',{ids:['group@g.us']},owner)).status,200);
+  assert.equal((await request('/push',{endpoint:'https://example.com/'},owner)).status,400);
+  assert.equal((await request('/push',{endpoint:'https://web.push.apple.com/abc',keys:{p256dh:'x'.repeat(87),auth:'x'.repeat(22)}},owner)).status,204);
+  const msg={key:{remoteJid:'group@g.us',participant:'teacher',id:'01'},message:{conversation:'private'},messageTimestamp:1710000000};
+  tracking.receive([msg,msg,{...msg,key:{...msg.key,remoteJid:'unselected@g.us'}}]);
+  await tracking.idle();
+  assert.deepEqual(sent,[{kind:'test'},{kind:'new'}]);
+  const native={authorization:'Bearer '+token};
+  assert.equal((await request('/pair.png',null,native)).status,401);
+  const rows=JSON.parse((await request('/assignments',null,native)).data);
+  assert.equal(rows.length,1);
+  assert.equal((await request('/assignments/'+rows[0].id+'/synced',{},native)).status,200);
+  assert.equal((await request('/logout',{},owner)).status,204);
+  assert.equal((await request('/assignments',null,owner)).status,401);
+  assert.equal(new AssignmentStore(store.filePath).state.push.subscriptions.length,1);
+});

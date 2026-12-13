@@ -1,0 +1,31 @@
+services:
+  listener:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      CLOUD_ORIGIN: https://${LISTENER_DOMAIN:?Set LISTENER_DOMAIN}
+      CLOUD_TOKEN: ${CLOUD_TOKEN:?Set CLOUD_TOKEN}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?Set your personal key}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-google/gemini-2.5-flash-lite}
+      TIME_ZONE: ${TIME_ZONE:-Asia/Kolkata}
+    volumes:
+      - private_data:/data
+    security_opt:
+      - no-new-privileges:true
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      LISTENER_DOMAIN: ${LISTENER_DOMAIN:?Set LISTENER_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    depends_on:
+      - listener
+volumes:
+  private_data:
+  certificates:

@@ -8,6 +8,8 @@ import WidgetKit
 struct ContentView: View {
     #if PC_COMPANION
     @AppStorage("listenerURL") private var listenerURL = ""
+    @State private var accessToken = ""
+    @State private var tokenStatus = ""
     #endif
     @State private var local: [Assignment] = []
     @State private var remote: [Assignment] = []
@@ -230,11 +232,18 @@ struct ContentView: View {
                     Label("Bookmarks stay on this iPhone. Add All schedules only the pending assignments in your current view.",systemImage:"bookmark").font(.callout)
                 }
                 #if PC_COMPANION
-                Section("PC listener") {
+                Section("PC or private cloud") {
                     TextField("http://192.168.1.42:3000", text:$listenerURL)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(working)
+                        .onChange(of:listenerURL) { _,_ in accessToken = ""; tokenStatus = ""; remote = [] }
+                    if listenerURL.lowercased().hasPrefix("https://") {
+                        SecureField("Private listener token",text:$accessToken).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Button("Save access token") { storeToken(accessToken) }.disabled(accessToken.isEmpty || working)
+                        Button("Forget token for this address",role:.destructive) { storeToken(nil) }.disabled(working)
+                        if !tokenStatus.isEmpty { Text(tokenStatus).font(.footnote) }
+                    }
                     Button("Sync now",systemImage:"arrow.triangle.2.circlepath") { tab = 0; Task { await refresh() } }.disabled(working || listenerURL.isEmpty)
-                    Text("Connect to your PC on the same network. Sync refreshes bookmarked deadlines too.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Use your PC address on the same network, or your private HTTPS domain with its own listener token. Never enter an AI key here.").font(.footnote).foregroundStyle(.secondary)
                 }
                 #endif
             }.navigationTitle("Settings").scrollContentBackground(.hidden).background(paper)
@@ -368,6 +377,16 @@ struct ContentView: View {
     }
 
     #if PC_COMPANION
+    private func storeToken(_ value:String?) {
+        do {
+            let service = try AssignmentService(address:listenerURL)
+            guard service.baseURL.scheme == "https" else { throw SyncError.invalidURL }
+            try PersonalAI.save(value,account:service.account)
+            tokenStatus = value == nil ? "Token removed." : "Saved to Keychain for this address."
+            accessToken = ""
+        } catch { tokenStatus = error.localizedDescription }
+    }
+
     private func refresh() async {
         working = true
         errorMessage = nil
@@ -504,7 +523,7 @@ struct ContentView: View {
         if let urlError = error as? URLError {
             switch urlError.code {
             case .notConnectedToInternet, .cannotConnectToHost, .timedOut, .cannotFindHost:
-                return "Can't reach the PC listener. Check the IP address, Wi-Fi, firewall, and that Node is running."
+                return "Can't reach the listener. Check the address, network and server."
             default: return urlError.localizedDescription
             }
         }

@@ -1,5 +1,7 @@
 # Assignment Sync
 
+For a private always-on listener, see [cloud setup](listener/CLOUD.md). The optional HTTPS dashboard supports iPhone Home Screen notifications and runs independently of the development-signed app.
+
 ## Standalone iPhone app
 
 **Calendar** shows deadlines by day. **Mark submitted** records progress inside Assignment Sync and removes the item from pending scheduling and the next-deadline widget. It does not submit work to a teacher or edit Apple Reminders. Tap **Submitted** to undo. Choose the Calendar alert lead time in Settings before scheduling.
